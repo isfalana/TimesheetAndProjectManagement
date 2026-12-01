@@ -1,0 +1,79 @@
+.overviewCard {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.overviewTable {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 720px;
+}
+
+.overviewTable th {
+  padding: 12px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background-color: #fafafa;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.overviewTable td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.overviewTable tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.overviewTable tbody tr:hover {
+  background-color: rgba(108, 63, 153, 0.025);
+}
+
+.pillTrack {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+}
+
+.pillBar {
+  flex: 1;
+  height: 18px;
+  background-color: #ebeef2;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.pillFill {
+  height: 100%;
+  background-color: var(--color-success);
+  border-radius: 999px;
+  transition: width var(--transition-normal);
+}
+
+.treeBox {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.treeBranch {
+  padding-left: var(--space-5);
+  border-left: 1px dashed var(--color-divider);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}

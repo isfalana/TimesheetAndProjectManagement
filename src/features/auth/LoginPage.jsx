@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Lock, User } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
+import bgMenuLogin from '@/assets/bg-menuLogin.jpg'
 import { useAuth } from '@/app/providers/authContext'
 import { AlertBanner, useToast } from '@/components/feedback'
-import { Button, Input } from '@/components/ui'
+import { Button, Input, Modal } from '@/components/ui'
 import styles from './LoginPage.module.css'
 
 export default function LoginPage() {
@@ -17,8 +18,9 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [forgotOpen, setForgotOpen] = useState(false)
 
-  const from = location.state?.from?.pathname || '/dashboard'
+  const from = location.state?.from?.pathname || '/timesheet'
 
   if (isAuthenticated) {
     return <Navigate to={from} replace />
@@ -29,7 +31,7 @@ export default function LoginPage() {
     setError('')
 
     if (!idNik.trim() || !password) {
-      setError('NIK dan kata sandi wajib diisi.')
+      setError('Username / NIK dan kata sandi wajib diisi.')
       return
     }
 
@@ -39,22 +41,22 @@ export default function LoginPage() {
       toast.success(`Selamat datang, ${user.nama_karyawan}`)
       navigate(from, { replace: true })
     } catch (err) {
-      setError(err.userMessage || 'Gagal masuk. Periksa kembali NIK dan kata sandi.')
+      setError(err.userMessage || 'Gagal masuk. Periksa kembali akun dan kata sandi.')
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div className={styles.page}>
+    <div
+      className={styles.page}
+      style={{ backgroundImage: `url(${bgMenuLogin})` }}
+    >
       <div className={styles.card}>
         <div className={styles.header}>
-          <span className={styles.brandBadge}>RS Permata Cirebon</span>
-          <h1 className={styles.title}>
-            Selamat datang di Aplikasi Timesheet Permata
-          </h1>
+          <h1 className={styles.title}>Timesheet APP</h1>
           <p className={styles.subtitle}>
-            Masukkan akun Anda untuk masuk ke dalam aplikasi.
+            Silahkan masukkan akun anda untuk melanjutkan
           </p>
         </div>
 
@@ -62,11 +64,11 @@ export default function LoginPage() {
 
         <form className={styles.form} onSubmit={handleSubmit}>
           <Input
-            label="NIK / Username"
-            placeholder="Contoh: 100001"
+            label="Username"
+            placeholder="Masukkan NIK (contoh: 100001)"
             value={idNik}
             onChange={(e) => setIdNik(e.target.value)}
-            leftIcon={<User size={16} />}
+            className={styles.inputOverride}
             autoComplete="username"
             required
           />
@@ -77,7 +79,7 @@ export default function LoginPage() {
             placeholder="Masukkan kata sandi"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            leftIcon={<Lock size={16} />}
+            className={styles.inputOverride}
             rightAction={
               <button
                 type="button"
@@ -92,17 +94,39 @@ export default function LoginPage() {
             required
           />
 
+          <div className={styles.forgotRow}>
+            <button
+              type="button"
+              className={styles.forgotBtn}
+              onClick={() => setForgotOpen(true)}
+            >
+              Lupa Kata Sandi?
+            </button>
+          </div>
+
           <div className={styles.actions}>
             <Button type="submit" fullWidth size="lg" loading={submitting}>
               Masuk
             </Button>
           </div>
         </form>
-
-        <div className={styles.helperBox}>
-          <span>Lupa kata sandi? Hubungi Admin unit untuk reset kata sandi.</span>
-        </div>
       </div>
+
+      <Modal
+        open={forgotOpen}
+        onClose={() => setForgotOpen(false)}
+        title="Lupa Kata Sandi?"
+        size="sm"
+        footer={
+          <Button onClick={() => setForgotOpen(false)}>Mengerti</Button>
+        }
+      >
+        <p style={{ fontSize: 'var(--font-size-md)', color: 'var(--color-text)' }}>
+          Untuk alasan keamanan, pengaturan ulang kata sandi dikelola oleh{' '}
+          <strong>Admin Sistem</strong>. Silakan hubungi Admin IT / unit Anda
+          dengan menyertakan NIK karyawan Anda.
+        </p>
+      </Modal>
     </div>
   )
 }

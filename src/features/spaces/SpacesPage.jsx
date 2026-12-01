@@ -1,0 +1,758 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useOutletContext, useParams } from 'react-router-dom'
+import {
+  CheckCircle2,
+  Folder,
+  Kanban,
+  LayoutList,
+  ListTree,
+  Plus,
+  Search,
+} from 'lucide-react'
+import { useAuth } from '@/app/providers/authContext'
+import { ROLES } from '@/constants/roles'
+import {
+  PRIORITY,
+  PRIORITY_META,
+  PROJECT_STATUS,
+  PROJECT_STATUS_META,
+  TASK_STATUS,
+  WORK_MODE,
+  WORK_MODE_LABELS,
+} from '@/constants/statuses'
+import { formatMinutes, formatShortDate } from '@/lib/format'
+import { projectService, taskService, unitService, userService } from '@/services/api'
+import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
+import {
+  Avatar,
+  AvatarStack,
+  Button,
+  Input,
+  Modal,
+  PriorityBadge,
+  Select,
+  StatusBadge,
+  Textarea,
+} from '@/components/ui'
+import tsStyles from '@/features/timesheet/TimesheetWorkspacePage.module.css'
+import pageStyles from '@/styles/page.module.css'
+import styles from './SpacesPage.module.css'
+
+export default function SpacesPage() {
+  const { unitId, projectId } = useParams()
+  const { user, roleName } = useAuth()
+  const { reloadTree } = useOutletContext() || {}
+  const toast = useToast()
+
+  const canManageProject = roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT
+  const [tab, setTab] = useState('overview') // 'overview' | 'list' | 'board'
+  const [search, setSearch] = useState('')
+
+  const [units, setUnits] = useState([])
+  const [projects, setProjects] = useState([])
+  const [tasks, setTasks] = useState([])
+  const [members, setMembers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  // Add Project modal
+  const [projModalOpen, setProjModalOpen] = useState(false)
+  const [projForm, setProjForm] = useState({
+    unit_id: '',
+    name: '',
+    code: '',
+    project_type: WORK_MODE.PROJECT,
+    start_date: '',
+    deadline: '',
+    status: PROJECT_STATUS.ACTIVE,
+    target: '',
+  })
+  const [savingProj, setSavingProj] = useState(false)
+
+  // Add Task modal
+  const [taskModalOpen, setTaskModalOpen] = useState(false)
+  const [taskForm, setTaskForm] = useState({
+    project_id: '',
+    assignee_id: '',
+    title: '',
+    priority: PRIORITY.MEDIUM,
+    status: TASK_STATUS.IN_PROGRESS,
+    start_date: '',
+    deadline: '',
+    estimated_minutes: 60,
+    target: '',
+  })
+  const [savingTask, setSavingTask] = useState(false)
+
+  const activeUnitId = useMemo(() => {
+    if (projectId) {
+      const p = projects.find((x) => x.id === projectId)
+      return p?.unit_id || unitId || user?.id_unit || ''
+    }
+    return unitId || (roleName === ROLES.ADMIN ? units[0]?.id_unit || '' : user?.id_unit || '')
+  }, [projectId, projects, unitId, roleName, units, user?.id_unit])
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const reqs = [
+        unitService.list({ limit: 50, is_active: true }),
+        projectService.list({ limit: 100 }),
+        taskService.list({ limit: 100 }),
+      ]
+      if (roleName !== ROLES.STAFF) {
+        reqs.push(userService.list({ limit: 100, is_active: true }))
+      }
+      const res = await Promise.all(reqs)
+      setUnits(res[0]?.items || [])
+      setProjects(res[1]?.items || [])
+      setTasks(res[2]?.items || [])
+      if (roleName !== ROLES.STAFF) {
+        setMembers(res[3]?.items || [])
+      }
+    } catch (err) {
+      setError(err.userMessage || 'Gagal memuat data space')
+    } finally {
+      setLoading(false)
+    }
+  }, [roleName])
+
+  useEffect(() => {
+    const id = setTimeout(loadData, 0)
+    return () => clearTimeout(id)
+  }, [loadData])
+
+  const currentUnit = units.find((u) => u.id_unit === activeUnitId)
+  const currentProject = projectId ? projects.find((p) => p.id === projectId) : null
+
+  const scopedProjects = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return projects.filter((p) => {
+      if (activeUnitId && p.unit_id !== activeUnitId) return false
+      if (q && !p.name.toLowerCase().includes(q)) return false
+      return true
+    })
+  }, [projects, activeUnitId, search])
+
+  const scopedTasks = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return tasks.filter((t) => {
+      if (projectId && t.project_id !== projectId) return false
+      if (!projectId && activeUnitId && t.unit_id !== activeUnitId) return false
+      if (q && !t.title.toLowerCase().includes(q)) return false
+      return true
+    })
+  }, [tasks, projectId, activeUnitId, search])
+
+  // Compute progress % for each project from its tasks
+  const projectProgressMap = useMemo(() => {
+    const map = {}
+    for (const p of scopedProjects) {
+      const pTasks = tasks.filter((t) => t.project_id === p.id)
+      const avg = pTasks.length
+        ? Math.round(pTasks.reduce((s, t) => s + Number(t.progress_percent || 0), 0) / pTasks.length)
+        : 0
+      const team = pTasks.map((t) => t.assignee?.nama_karyawan).filter(Boolean)
+      map[p.id] = { progress: avg, team, taskCount: pTasks.length }
+    }
+    return map
+  }, [scopedProjects, tasks])
+
+  const totalRealizedMinutes = useMemo(
+    () =>
+      scopedTasks.reduce(
+        (sum, t) => sum + Number(t.actual_minutes ?? t.actual_duration_minutes ?? 0),
+        0,
+      ),
+    [scopedTasks],
+  )
+
+  const scopedTeamNames = useMemo(
+    () => scopedTasks.map((t) => t.assignee?.nama_karyawan).filter(Boolean),
+    [scopedTasks],
+  )
+
+  const handleOpenAddProject = () => {
+    setProjForm({
+      unit_id: activeUnitId || units[0]?.id_unit || '',
+      name: '',
+      code: '',
+      project_type: WORK_MODE.PROJECT,
+      start_date: '',
+      deadline: '',
+      status: PROJECT_STATUS.ACTIVE,
+      target: '',
+    })
+    setProjModalOpen(true)
+  }
+
+  const handleCreateProject = async (e) => {
+    e.preventDefault()
+    setSavingProj(true)
+    try {
+      await projectService.create({
+        ...(roleName === ROLES.ADMIN && projForm.unit_id ? { unit_id: projForm.unit_id } : {}),
+        name: projForm.name.trim(),
+        code: projForm.code.trim() || null,
+        project_type: projForm.project_type,
+        start_date: projForm.start_date || null,
+        deadline: projForm.deadline || null,
+        status: projForm.status,
+        target: projForm.target.trim() || null,
+      })
+      toast.success('Project berhasil ditambahkan')
+      setProjModalOpen(false)
+      loadData()
+      reloadTree?.()
+    } catch (err) {
+      toast.error(err.userMessage)
+    } finally {
+      setSavingProj(false)
+    }
+  }
+
+  const handleOpenAddTask = () => {
+    setTaskForm({
+      project_id: currentProject?.id || scopedProjects[0]?.id || '',
+      assignee_id: '',
+      title: '',
+      priority: PRIORITY.MEDIUM,
+      status: TASK_STATUS.IN_PROGRESS,
+      start_date: '',
+      deadline: '',
+      estimated_minutes: 60,
+      target: '',
+    })
+    setTaskModalOpen(true)
+  }
+
+  const handleCreateTask = async (e) => {
+    e.preventDefault()
+    setSavingTask(true)
+    try {
+      await taskService.create({
+        project_id: taskForm.project_id,
+        title: taskForm.title.trim(),
+        priority: taskForm.priority,
+        status: taskForm.status,
+        start_date: taskForm.start_date || null,
+        deadline: taskForm.deadline || null,
+        estimated_minutes: Number(taskForm.estimated_minutes) || 0,
+        target: taskForm.target.trim() || null,
+        ...(roleName !== ROLES.STAFF && taskForm.assignee_id
+          ? { assignee_id: taskForm.assignee_id }
+          : {}),
+      })
+      toast.success('Task berhasil ditambahkan')
+      setTaskModalOpen(false)
+      loadData()
+      reloadTree?.()
+    } catch (err) {
+      toast.error(err.userMessage)
+    } finally {
+      setSavingTask(false)
+    }
+  }
+
+  const unitMembers = members.filter((m) => !activeUnitId || m.id_unit === activeUnitId)
+
+  return (
+    <div className={tsStyles.page}>
+      {/* Breadcrumb matching Pages 3, 4, 7 */}
+      <div className={tsStyles.breadcrumb}>
+        <Link to="/spaces">Space</Link>
+        {currentUnit && (
+          <>
+            <span>/</span>
+            <Link to={`/spaces/${currentUnit.id_unit}`}>{currentUnit.nama_unit}</Link>
+          </>
+        )}
+        {currentProject && (
+          <>
+            <span>/</span>
+            <span>{currentProject.name}</span>
+          </>
+        )}
+      </div>
+
+      {/* Space / Project Title Row */}
+      <div className={tsStyles.titleRow}>
+        <div className={tsStyles.titleLeft}>
+          <div className={tsStyles.titleIcon}>
+            <Folder size={19} />
+          </div>
+          <div>
+            <h1 className={tsStyles.title}>
+              {currentProject?.name || currentUnit?.nama_unit || 'Workspace Spaces'}
+            </h1>
+            <span className={pageStyles.muted}>
+              {currentProject
+                ? `${WORK_MODE_LABELS[currentProject.project_type] || currentProject.project_type} · ${currentProject.target || 'Kelompok pekerjaan unit'}`
+                : 'Ringkasan project dan tugas dalam unit kerja'}
+            </span>
+          </div>
+        </div>
+
+        <AvatarStack names={scopedTeamNames} max={4} size={28} />
+      </div>
+
+      {/* Overview | List | Board Tabs + Search + Add button (Pages 3, 4, 7) */}
+      <div className={tsStyles.viewTabsRow}>
+        <div className={tsStyles.viewTabs}>
+          <button
+            type="button"
+            className={[tsStyles.viewTab, tab === 'overview' ? tsStyles.viewTabActive : ''].join(' ')}
+            onClick={() => setTab('overview')}
+          >
+            <LayoutList size={15} /> Overview
+          </button>
+          <button
+            type="button"
+            className={[tsStyles.viewTab, tab === 'list' ? tsStyles.viewTabActive : ''].join(' ')}
+            onClick={() => setTab('list')}
+          >
+            <ListTree size={15} /> List
+          </button>
+          <button
+            type="button"
+            className={[tsStyles.viewTab, tab === 'board' ? tsStyles.viewTabActive : ''].join(' ')}
+            onClick={() => setTab('board')}
+          >
+            <Kanban size={15} /> Board
+          </button>
+        </div>
+
+        <div className={pageStyles.rowGap}>
+          <div style={{ position: 'relative' }}>
+            <Search
+              size={14}
+              style={{
+                position: 'absolute',
+                left: 10,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: 'var(--color-text-secondary)',
+              }}
+            />
+            <input
+              type="search"
+              placeholder="Cari..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{
+                height: 32,
+                padding: '0 10px 0 30px',
+                borderRadius: 8,
+                border: '1px solid var(--color-divider)',
+                fontSize: 12,
+                backgroundColor: '#fff',
+              }}
+            />
+          </div>
+
+          {currentProject ? (
+            <Button size="sm" onClick={handleOpenAddTask}>
+              <Plus size={14} /> Add Task
+            </Button>
+          ) : (
+            canManageProject && (
+              <Button size="sm" onClick={handleOpenAddProject}>
+                <Plus size={14} /> Add project
+              </Button>
+            )
+          )}
+        </div>
+      </div>
+
+      {error && <AlertBanner message={error} onRetry={loadData} />}
+
+      {loading ? (
+        <LoadingSpinner label="Memuat space..." />
+      ) : tab === 'overview' ? (
+        /* ================= OVERVIEW TABLE (Pages 3 & 7) ================= */
+        <div className={styles.overviewCard}>
+          <div style={{ overflowX: 'auto' }}>
+            {currentProject ? (
+              scopedTasks.length === 0 ? (
+                <div style={{ padding: 28 }}>
+                  <EmptyState
+                    title="Belum ada task di project ini"
+                    description="Klik tombol + Add Task untuk membuat pekerjaan pertama."
+                  />
+                </div>
+              ) : (
+                <table className={styles.overviewTable}>
+                  <thead>
+                    <tr>
+                      <th>Task</th>
+                      <th>Progress</th>
+                      <th>Start</th>
+                      <th>End</th>
+                      <th>Priority</th>
+                      <th>Assigned</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {scopedTasks.map((t) => (
+                      <tr key={t.id}>
+                        <td>
+                          <Link
+                            to={`/tasks/${t.id}`}
+                            style={{ fontWeight: 600, color: 'var(--color-text)' }}
+                          >
+                            {t.title}
+                          </Link>
+                        </td>
+                        <td>
+                          <div className={styles.pillTrack}>
+                            <div className={styles.pillBar}>
+                              <div
+                                className={styles.pillFill}
+                                style={{ width: `${t.progress_percent}%` }}
+                              />
+                            </div>
+                            <span style={{ fontSize: 12, fontWeight: 600, minWidth: 34 }}>
+                              {t.progress_percent}%
+                            </span>
+                          </div>
+                        </td>
+                        <td>{t.start_date ? formatShortDate(t.start_date) : '—'}</td>
+                        <td>{t.deadline ? formatShortDate(t.deadline) : '—'}</td>
+                        <td>
+                          <PriorityBadge priority={t.priority} />
+                        </td>
+                        <td>
+                          <Avatar name={t.assignee?.nama_karyawan} size={26} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )
+            ) : scopedProjects.length === 0 ? (
+              <div style={{ padding: 28 }}>
+                <EmptyState
+                  title="Belum ada project di unit ini"
+                  description="Tambahkan project untuk mengelompokkan task unit."
+                />
+              </div>
+            ) : (
+              <table className={styles.overviewTable}>
+                <thead>
+                  <tr>
+                    <th>Project Name</th>
+                    <th>Progress</th>
+                    <th>Start</th>
+                    <th>End</th>
+                    <th>Status</th>
+                    <th>Teams</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {scopedProjects.map((p) => {
+                    const info = projectProgressMap[p.id] || { progress: 0, team: [] }
+                    return (
+                      <tr key={p.id}>
+                        <td>
+                          <Link
+                            to={`/projects/${p.id}`}
+                            style={{ fontWeight: 600, color: 'var(--color-text)' }}
+                          >
+                            {p.name}
+                          </Link>
+                        </td>
+                        <td>
+                          <div className={styles.pillTrack}>
+                            <div className={styles.pillBar}>
+                              <div
+                                className={styles.pillFill}
+                                style={{ width: `${info.progress}%` }}
+                              />
+                            </div>
+                            <span style={{ fontSize: 12, fontWeight: 600, minWidth: 34 }}>
+                              {info.progress}%
+                            </span>
+                          </div>
+                        </td>
+                        <td>{p.start_date ? formatShortDate(p.start_date) : '—'}</td>
+                        <td>{p.deadline ? formatShortDate(p.deadline) : '—'}</td>
+                        <td>
+                          <StatusBadge status={p.status} type="project" />
+                        </td>
+                        <td>
+                          <AvatarStack names={info.team} max={3} size={25} />
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <div className={tsStyles.gridFooter}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--color-success)' }}>
+              <CheckCircle2 size={14} /> All changes saved
+            </span>
+            <span>
+              {scopedTasks.length} tasks · {new Set(scopedTeamNames).size} team members ·{' '}
+              <strong style={{ color: 'var(--color-primary)' }}>
+                {formatMinutes(totalRealizedMinutes)} logged
+              </strong>
+            </span>
+          </div>
+        </div>
+      ) : tab === 'list' ? (
+        /* ================= HIERARCHY LIST VIEW (Page 4) ================= */
+        <div className={styles.treeBox}>
+          {scopedProjects
+            .filter((p) => !currentProject || p.id === currentProject.id)
+            .map((p) => {
+              const pTasks = scopedTasks.filter((t) => t.project_id === p.id)
+              return (
+                <div key={p.id}>
+                  <div className={pageStyles.rowBetween}>
+                    <Link to={`/projects/${p.id}`} style={{ fontWeight: 700, fontSize: 14 }}>
+                      {currentUnit?.nama_unit || p.unit?.nama_unit} / {p.name}
+                    </Link>
+                    <StatusBadge status={p.status} type="project" />
+                  </div>
+                  <div className={styles.treeBranch}>
+                    {pTasks.length === 0 ? (
+                      <span className={pageStyles.muted}>Belum ada task.</span>
+                    ) : (
+                      pTasks.map((t) => (
+                        <div key={t.id} className={pageStyles.rowBetween}>
+                          <Link
+                            to={`/tasks/${t.id}`}
+                            style={{ fontSize: 13, color: 'var(--color-text)', fontWeight: 500 }}
+                          >
+                            {t.title}
+                          </Link>
+                          <div className={pageStyles.rowGap}>
+                            <StatusBadge status={t.status} />
+                            <span className={pageStyles.muted}>{t.progress_percent}%</span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+        </div>
+      ) : (
+        /* ================= BOARD VIEW ================= */
+        <div className={tsStyles.boardGrid}>
+          {[
+            TASK_STATUS.DRAFT,
+            TASK_STATUS.IN_PROGRESS,
+            TASK_STATUS.REVISION,
+            TASK_STATUS.SUBMITTED,
+            TASK_STATUS.APPROVED,
+          ].map((colStatus) => {
+            const colTasks = scopedTasks.filter((t) => t.status === colStatus)
+            return (
+              <div key={colStatus} className={tsStyles.boardCol}>
+                <div className={tsStyles.boardColHeader}>
+                  <StatusBadge status={colStatus} />
+                  <span style={{ color: 'var(--color-text-secondary)' }}>{colTasks.length}</span>
+                </div>
+                {colTasks.map((t) => (
+                  <Link
+                    key={t.id}
+                    to={`/tasks/${t.id}`}
+                    className={tsStyles.boardCard}
+                    style={{ textDecoration: 'none', color: 'inherit' }}
+                  >
+                    <PriorityBadge priority={t.priority} />
+                    <strong style={{ fontSize: 13 }}>{t.title}</strong>
+                    <div className={pageStyles.rowBetween}>
+                      <Avatar name={t.assignee?.nama_karyawan} size={24} />
+                      <span className={pageStyles.muted}>{t.progress_percent}%</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Modal Add Project */}
+      <Modal
+        open={projModalOpen}
+        onClose={() => setProjModalOpen(false)}
+        title="Tambah Project Baru"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setProjModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" form="space-proj-form" loading={savingProj}>
+              Simpan Project
+            </Button>
+          </>
+        }
+      >
+        <form id="space-proj-form" onSubmit={handleCreateProject} className={pageStyles.formGrid}>
+          {roleName === ROLES.ADMIN && (
+            <Select
+              label="Unit"
+              value={projForm.unit_id}
+              onChange={(e) => setProjForm((f) => ({ ...f, unit_id: e.target.value }))}
+              required
+            >
+              <option value="">Pilih Unit</option>
+              {units.map((u) => (
+                <option key={u.id_unit} value={u.id_unit}>
+                  {u.nama_unit}
+                </option>
+              ))}
+            </Select>
+          )}
+          <Input
+            label="Nama Project"
+            value={projForm.name}
+            onChange={(e) => setProjForm((f) => ({ ...f, name: e.target.value }))}
+            required
+          />
+          <Input
+            label="Kode"
+            value={projForm.code}
+            onChange={(e) => setProjForm((f) => ({ ...f, code: e.target.value }))}
+          />
+          <Select
+            label="Tipe Kerja"
+            value={projForm.project_type}
+            onChange={(e) => setProjForm((f) => ({ ...f, project_type: e.target.value }))}
+          >
+            {Object.entries(WORK_MODE_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </Select>
+          <Select
+            label="Status"
+            value={projForm.status}
+            onChange={(e) => setProjForm((f) => ({ ...f, status: e.target.value }))}
+          >
+            {Object.entries(PROJECT_STATUS_META).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </Select>
+          <Input
+            label="Tanggal Mulai"
+            type="date"
+            value={projForm.start_date}
+            onChange={(e) => setProjForm((f) => ({ ...f, start_date: e.target.value }))}
+          />
+          <Input
+            label="Deadline"
+            type="date"
+            value={projForm.deadline}
+            onChange={(e) => setProjForm((f) => ({ ...f, deadline: e.target.value }))}
+          />
+          <div className={pageStyles.fullSpan}>
+            <Textarea
+              label="Target"
+              value={projForm.target}
+              onChange={(e) => setProjForm((f) => ({ ...f, target: e.target.value }))}
+            />
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal Add Task */}
+      <Modal
+        open={taskModalOpen}
+        onClose={() => setTaskModalOpen(false)}
+        title="Tambah Task Baru"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setTaskModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" form="space-task-form" loading={savingTask}>
+              Simpan Task
+            </Button>
+          </>
+        }
+      >
+        <form id="space-task-form" onSubmit={handleCreateTask} className={pageStyles.formGrid}>
+          <div className={pageStyles.fullSpan}>
+            <Select
+              label="Project"
+              value={taskForm.project_id}
+              onChange={(e) => setTaskForm((f) => ({ ...f, project_id: e.target.value }))}
+              required
+            >
+              <option value="">Pilih Project</option>
+              {scopedProjects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className={pageStyles.fullSpan}>
+            <Input
+              label="Judul Task"
+              value={taskForm.title}
+              onChange={(e) => setTaskForm((f) => ({ ...f, title: e.target.value }))}
+              required
+            />
+          </div>
+          {roleName !== ROLES.STAFF && (
+            <Select
+              label="Penanggung Jawab"
+              value={taskForm.assignee_id}
+              onChange={(e) => setTaskForm((f) => ({ ...f, assignee_id: e.target.value }))}
+            >
+              <option value="">Belum ditugaskan</option>
+              {unitMembers.map((m) => (
+                <option key={m.id_nik} value={m.id_nik}>
+                  {m.nama_karyawan}
+                </option>
+              ))}
+            </Select>
+          )}
+          <Select
+            label="Prioritas"
+            value={taskForm.priority}
+            onChange={(e) => setTaskForm((f) => ({ ...f, priority: e.target.value }))}
+          >
+            {Object.entries(PRIORITY_META).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </Select>
+          <Input
+            label="Tanggal Mulai"
+            type="date"
+            value={taskForm.start_date}
+            onChange={(e) => setTaskForm((f) => ({ ...f, start_date: e.target.value }))}
+          />
+          <Input
+            label="Deadline"
+            type="date"
+            value={taskForm.deadline}
+            onChange={(e) => setTaskForm((f) => ({ ...f, deadline: e.target.value }))}
+          />
+          <div className={pageStyles.fullSpan}>
+            <Textarea
+              label="Target"
+              value={taskForm.target}
+              onChange={(e) => setTaskForm((f) => ({ ...f, target: e.target.value }))}
+            />
+          </div>
+        </form>
+      </Modal>
+    </div>
+  )
+}

@@ -1,35 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  AlertTriangle,
-  Building2,
-  CheckCircle2,
-  Clock,
-  FolderKanban,
-  ListTodo,
-  RefreshCw,
-  Users,
-} from 'lucide-react'
+import { BarChart3, RefreshCw } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLES } from '@/constants/roles'
-import { TASK_STATUS } from '@/constants/statuses'
 import { formatDate, formatMinutes, getTodayDateInput } from '@/lib/format'
 import { dashboardService, projectService, unitService, userService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner } from '@/components/feedback'
 import {
+  Badge,
   Button,
   Card,
   Input,
   PriorityBadge,
   Select,
-  StatCard,
   StatusBadge,
 } from '@/components/ui'
+import tsStyles from '@/features/timesheet/TimesheetWorkspacePage.module.css'
 import pageStyles from '@/styles/page.module.css'
 import styles from './DashboardPage.module.css'
 
 export default function DashboardPage() {
-  const { user, roleName } = useAuth()
+  const { roleName } = useAuth()
   const [date, setDate] = useState(() => getTodayDateInput())
   const [unitId, setUnitId] = useState('')
   const [projectId, setProjectId] = useState('')
@@ -64,7 +55,7 @@ export default function DashboardPage() {
           setMembers(results[idx]?.items || [])
         }
       } catch {
-        // Filter dropdown opsional
+        // Opsional
       }
     }
     loadFilters()
@@ -101,20 +92,30 @@ export default function DashboardPage() {
   const missingUsers = summary?.missing_worklog_users || []
 
   return (
-    <div className={pageStyles.page}>
-      <div className={pageStyles.pageHeader}>
-        <div>
-          <h1 className={pageStyles.pageTitle}>Dashboard</h1>
-          <p className={pageStyles.pageSubtitle}>
-            Selamat datang, {user?.nama_karyawan} — ringkasan aktivitas dan progres kerja.
-          </p>
+    <div className={tsStyles.page}>
+      <div className={tsStyles.breadcrumb}>
+        <span>Dashboard</span>
+      </div>
+
+      <div className={tsStyles.titleRow}>
+        <div className={tsStyles.titleLeft}>
+          <div className={tsStyles.titleIcon}>
+            <BarChart3 size={19} />
+          </div>
+          <div>
+            <h1 className={tsStyles.title}>Dashboard</h1>
+            <span className={pageStyles.muted}>
+              Ringkasan proyek, progres tugas, dan aktivitas harian unit kerja.
+            </span>
+          </div>
         </div>
-        <div className={pageStyles.headerActions}>
+
+        <div className={pageStyles.rowGap}>
           <Button variant="secondary" size="sm" onClick={loadSummary} loading={loading}>
-            <RefreshCw size={15} /> Muat Ulang
+            <RefreshCw size={14} /> Refresh
           </Button>
-          <Link to="/worklogs">
-            <Button size="sm">Catat Worklog</Button>
+          <Link to="/timesheet">
+            <Button size="sm">Buka Timesheet</Button>
           </Link>
         </div>
       </div>
@@ -128,7 +129,7 @@ export default function DashboardPage() {
         />
         {roleName === ROLES.ADMIN && (
           <Select
-            label="Filter Unit"
+            label="Unit"
             value={unitId}
             onChange={(e) => setUnitId(e.target.value)}
           >
@@ -141,7 +142,7 @@ export default function DashboardPage() {
           </Select>
         )}
         <Select
-          label="Filter Project"
+          label="Project"
           value={projectId}
           onChange={(e) => setProjectId(e.target.value)}
         >
@@ -154,14 +155,14 @@ export default function DashboardPage() {
         </Select>
         {roleName !== ROLES.STAFF && (
           <Select
-            label="Filter Anggota"
+            label="Anggota"
             value={userId}
             onChange={(e) => setUserId(e.target.value)}
           >
             <option value="">Semua Anggota</option>
             {members.map((m) => (
               <option key={m.id_nik} value={m.id_nik}>
-                {m.nama_karyawan} ({m.id_nik})
+                {m.nama_karyawan}
               </option>
             ))}
           </Select>
@@ -173,198 +174,158 @@ export default function DashboardPage() {
       {loading && !summary ? (
         <LoadingSpinner label="Memuat dashboard..." />
       ) : (
-        <div className={styles.dashboardGrid}>
-          <div className={pageStyles.stack}>
-            <div className={styles.statsGrid}>
-              <StatCard
-                label="Total Task"
-                value={totals.total_tasks ?? 0}
-                subtext={`${totals.active_projects ?? 0} project aktif`}
-                icon={<ListTodo size={18} />}
-                tone="primary"
-                to="/tasks"
-              />
-              <StatCard
-                label="Menunggu Approval"
-                value={totals.pending_approval_tasks ?? 0}
-                subtext="Status Submitted"
-                icon={<CheckCircle2 size={18} />}
-                tone="info"
-                to={roleName === ROLES.STAFF ? '/tasks?status=SUBMITTED' : '/approvals'}
-              />
-              <StatCard
-                label="Perlu Revisi"
-                value={totals.revision_tasks ?? 0}
-                subtext="Segera ditindaklanjuti"
-                icon={<AlertTriangle size={18} />}
-                tone="warning"
-                to="/tasks?status=REVISION"
-              />
-              <StatCard
-                label="Melewati Tenggat"
-                value={totals.overdue_tasks ?? 0}
-                subtext={`${totals.due_soon_tasks ?? 0} mendekati deadline`}
-                icon={<AlertTriangle size={18} />}
-                tone="error"
-                to="/tasks?overdue=true"
-              />
-              <StatCard
-                label="Jam Kerja Hari Ini"
-                value={formatMinutes(worklogMinutes.today)}
-                subtext={`Minggu ini: ${formatMinutes(worklogMinutes.this_week)} · Bulan ini: ${formatMinutes(worklogMinutes.this_month)}`}
-                icon={<Clock size={18} />}
-                tone="success"
-                to="/worklogs"
-              />
-              {roleName === ROLES.ADMIN ? (
-                <StatCard
-                  label="Unit & Pengguna Aktif"
-                  value={`${totals.active_units ?? 0} / ${totals.active_users ?? 0}`}
-                  subtext="Unit / Pengguna terdaftar"
-                  icon={<Building2 size={18} />}
-                  tone="primary"
-                  to="/units"
-                />
-              ) : (
-                <StatCard
-                  label="Project Aktif"
-                  value={totals.active_projects ?? 0}
-                  subtext={
-                    roleName === ROLES.KEPALA_UNIT
-                      ? `${totals.active_users ?? 0} anggota unit`
-                      : 'Project & aktivitas rutin'
-                  }
-                  icon={<FolderKanban size={18} />}
-                  tone="primary"
-                  to="/projects"
-                />
-              )}
+        <>
+          {/* Top 5 Cards Grid matching Page 8 */}
+          <div className={styles.topCardsGrid}>
+            <div className={styles.tallCard}>
+              <div className={styles.tallHeader}>
+                <span>Total Project</span>
+                <Link to="/projects" style={{ fontSize: 12 }}>
+                  Detail &gt;&gt;
+                </Link>
+              </div>
+              <div>
+                <div className={styles.tallMetric}>{totals.active_projects ?? 0}</div>
+                <span className={pageStyles.muted}>Project aktif dalam cakupan</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div className={pageStyles.rowBetween}>
+                  <span className={pageStyles.muted}>Unit Aktif</span>
+                  <strong>{totals.active_units ?? 0}</strong>
+                </div>
+                <div className={pageStyles.rowBetween}>
+                  <span className={pageStyles.muted}>Pengguna Aktif</span>
+                  <strong>{totals.active_users ?? 0}</strong>
+                </div>
+              </div>
             </div>
 
-            <Card
-              title="Distribusi Status Task"
-              subtitle={`Referensi tanggal ${formatDate(summary?.reference_date)}`}
-            >
-              <div className={styles.statusDist}>
-                {Object.values(TASK_STATUS).map((st) => (
-                  <Link
-                    key={st}
-                    to={`/tasks?status=${st}`}
-                    className={styles.statusBox}
-                    style={{ textDecoration: 'none', color: 'inherit' }}
-                  >
-                    <StatusBadge status={st} />
-                    <span className={styles.statusCount}>{tasksByStatus[st] ?? 0}</span>
-                  </Link>
-                ))}
+            <div className={styles.tallCard}>
+              <div className={styles.tallHeader}>
+                <span>Total Task</span>
+                <Link to="/tasks" style={{ fontSize: 12 }}>
+                  Detail &gt;&gt;
+                </Link>
               </div>
-            </Card>
+              <div>
+                <div className={styles.tallMetric}>{totals.total_tasks ?? 0}</div>
+                <span className={pageStyles.muted}>
+                  Menunggu approval: {totals.pending_approval_tasks ?? 0} · Terlambat:{' '}
+                  {totals.overdue_tasks ?? 0}
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div className={pageStyles.rowBetween}>
+                  <span className={pageStyles.muted}>Worklog Hari Ini</span>
+                  <strong>{formatMinutes(worklogMinutes.today)}</strong>
+                </div>
+                <div className={pageStyles.rowBetween}>
+                  <span className={pageStyles.muted}>Minggu Ini / Bulan Ini</span>
+                  <strong>
+                    {formatMinutes(worklogMinutes.this_week)} /{' '}
+                    {formatMinutes(worklogMinutes.this_month)}
+                  </strong>
+                </div>
+              </div>
+            </div>
 
-            {roleName !== ROLES.STAFF && (
-              <Card
-                title="Anggota Belum Mengisi Worklog"
-                subtitle={`Tanggal ${formatDate(summary?.reference_date)}`}
-                actions={
-                  <span className={pageStyles.muted}>
-                    <Users size={14} style={{ display: 'inline', verticalAlign: 'middle' }} />{' '}
-                    {missingUsers.length} orang
-                  </span>
-                }
-              >
-                {missingUsers.length === 0 ? (
-                  <EmptyState
-                    title="Semua anggota sudah mengisi worklog"
-                    description="Tidak ada anggota yang tercatat belum mengisi worklog pada tanggal referensi."
-                  />
-                ) : (
-                  <div className={pageStyles.rowGap}>
-                    {missingUsers.map((m) => (
-                      <div
-                        key={m.id_nik}
-                        style={{
-                          padding: '8px 12px',
-                          borderRadius: 'var(--radius-md)',
-                          backgroundColor: 'var(--color-warning-light)',
-                          fontSize: 'var(--font-size-xs)',
-                          fontWeight: 500,
-                        }}
-                      >
-                        {m.nama_karyawan} ({m.id_nik}) · {m.unit?.nama_unit || '-'}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-            )}
+            <Link to="/tasks?status=REVISION" className={styles.metricTile}>
+              <span className={styles.metricTitle}>Revisi / Hold</span>
+              <span className={styles.metricNumber} style={{ color: '#b45309' }}>
+                {tasksByStatus.REVISION ?? 0}
+              </span>
+              <span className={styles.metricCaption}>Task</span>
+            </Link>
+
+            <Link to="/tasks?status=IN_PROGRESS" className={styles.metricTile}>
+              <span className={styles.metricTitle}>Progress</span>
+              <span className={styles.metricNumber} style={{ color: 'var(--color-info)' }}>
+                {tasksByStatus.IN_PROGRESS ?? 0}
+              </span>
+              <span className={styles.metricCaption}>Task</span>
+            </Link>
+
+            <Link to="/tasks?status=APPROVED" className={styles.metricTile}>
+              <span className={styles.metricTitle}>Done</span>
+              <span className={styles.metricNumber} style={{ color: 'var(--color-success)' }}>
+                {tasksByStatus.APPROVED ?? 0}
+              </span>
+              <span className={styles.metricCaption}>Task</span>
+            </Link>
           </div>
 
-          {/* Right Panel: List Prioritas & Perhatian (matching MockUp page 8) */}
-          <Card
-            title="List Prioritas & Perhatian"
-            subtitle="Task revisi, melewati tenggat, dan mendekati tenggat"
-            actions={
-              <Link to="/tasks" style={{ fontSize: 'var(--font-size-xs)' }}>
-                Lihat Detail &gt;&gt;
-              </Link>
-            }
-          >
-            <div className={styles.priorityPanel}>
+          <div className={styles.bottomGrid}>
+            <Card
+              title="Task Mendesak & Perhatian"
+              subtitle="Revisi, melewati tenggat, dan mendekati deadline"
+            >
               {revisionList.length === 0 &&
               overdueList.length === 0 &&
               dueSoonList.length === 0 ? (
                 <EmptyState
-                  title="Tidak ada item mendesak"
-                  description="Belum ada task revisi, terlambat, atau mendekati tenggat."
+                  title="Tidak ada task mendesak"
+                  description="Semua pekerjaan berjalan sesuai jadwal."
                 />
               ) : (
-                <>
-                  {revisionList.map((task) => (
-                    <Link key={`rev-${task.id}`} to={`/tasks/${task.id}`} className={styles.priorityItem}>
-                      <div className={pageStyles.rowBetween}>
-                        <StatusBadge status={task.status} />
-                        <PriorityBadge priority={task.priority} />
-                      </div>
-                      <span className={styles.priorityTitle}>{task.title}</span>
-                      <span className={pageStyles.muted}>
-                        {task.project?.name || '-'} · {task.assignee?.nama_karyawan || 'Belum ditugaskan'}
-                      </span>
-                    </Link>
-                  ))}
-
-                  {overdueList.map((task) => (
-                    <Link key={`ovd-${task.id}`} to={`/tasks/${task.id}`} className={styles.priorityItem}>
-                      <div className={pageStyles.rowBetween}>
-                        <StatusBadge status={task.status} />
-                        <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-error)', fontWeight: 600 }}>
-                          Terlambat ({formatDate(task.deadline)})
+                <div className={pageStyles.stack}>
+                  {[...revisionList, ...overdueList, ...dueSoonList]
+                    .slice(0, 6)
+                    .map((t) => (
+                      <Link
+                        key={t.id}
+                        to={`/tasks/${t.id}`}
+                        className={pageStyles.itemCard}
+                        style={{ textDecoration: 'none', color: 'inherit' }}
+                      >
+                        <div className={pageStyles.rowBetween}>
+                          <StatusBadge status={t.status} />
+                          <PriorityBadge priority={t.priority} />
+                        </div>
+                        <strong>{t.title}</strong>
+                        <span className={pageStyles.muted}>
+                          {t.project?.name || '-'} · Deadline {formatDate(t.deadline)} ·{' '}
+                          {t.progress_percent}%
                         </span>
-                      </div>
-                      <span className={styles.priorityTitle}>{task.title}</span>
-                      <span className={pageStyles.muted}>
-                        {task.project?.name || '-'} · Progres {task.progress_percent}%
-                      </span>
-                    </Link>
-                  ))}
-
-                  {dueSoonList.map((task) => (
-                    <Link key={`due-${task.id}`} to={`/tasks/${task.id}`} className={styles.priorityItem}>
-                      <div className={pageStyles.rowBetween}>
-                        <StatusBadge status={task.status} />
-                        <span style={{ fontSize: 'var(--font-size-xs)', color: '#b45309', fontWeight: 600 }}>
-                          Deadline {formatDate(task.deadline)}
-                        </span>
-                      </div>
-                      <span className={styles.priorityTitle}>{task.title}</span>
-                      <span className={pageStyles.muted}>
-                        {task.project?.name || '-'} · Progres {task.progress_percent}%
-                      </span>
-                    </Link>
-                  ))}
-                </>
+                      </Link>
+                    ))}
+                </div>
               )}
-            </div>
-          </Card>
-        </div>
+            </Card>
+
+            {roleName !== ROLES.STAFF ? (
+              <Card
+                title="Anggota Belum Mengisi Worklog"
+                subtitle={`Tanggal ${formatDate(summary?.reference_date)}`}
+              >
+                {missingUsers.length === 0 ? (
+                  <EmptyState
+                    title="Lengkap!"
+                    description="Seluruh anggota unit sudah mencatat worklog pada tanggal referensi."
+                  />
+                ) : (
+                  <div className={pageStyles.rowGap}>
+                    {missingUsers.map((m) => (
+                      <Badge key={m.id_nik} tone="warning" soft>
+                        {m.nama_karyawan} ({m.id_nik}) · {m.unit?.nama_unit || '-'}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            ) : (
+              <Card title="Ringkasan Status Tugas">
+                <div className={pageStyles.stack}>
+                  {Object.entries(tasksByStatus).map(([st, count]) => (
+                    <div key={st} className={pageStyles.rowBetween}>
+                      <StatusBadge status={st} />
+                      <strong>{count} task</strong>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+          </div>
+        </>
       )}
     </div>
   )

@@ -305,10 +305,10 @@ export default function ProjectsPage() {
                     }}
                   >
                     <Link
-                      to={`/tasks?project_id=${p.id}`}
+                      to={`/projects/${p.id}`}
                       style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}
                     >
-                      Lihat Task &gt;&gt;
+                      Buka Space Project &gt;&gt;
                     </Link>
                     {canManage && (
                       <div className={pageStyles.rowGap}>
