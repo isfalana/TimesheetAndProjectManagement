@@ -56,8 +56,8 @@ src/
 ## Status Fase
 
 - [x] **Fase 1 — Fondasi:** struktur folder, design tokens, env, proxy, axios instance
-- [ ] Fase 2 — Routing & layout (sidebar/topbar, guard role)
-- [ ] Fase 3 — Auth (login, JWT, role-based redirect)
-- [ ] Fase 4 — Design system UI (button, form, table, toast)
-- [ ] Fase 5 — Fitur inti (dashboard, timesheet, approval, manajemen user)
-- [ ] Fase 6 — Hardening (loading/error/empty state, validasi, aksesibilitas)
+- [x] **Fase 2 — Routing & layout:** sidebar dark (`#1E1E2F`), topbar notifikasi, guard role (`ADMIN`, `KEPALA_UNIT`, `STAFF`)
+- [x] **Fase 3 — Auth:** login (`id_nik` + password), JWT access & refresh token rotation, profil & ubah kata sandi
+- [x] **Fase 4 — Design system UI:** button, input/select/textarea, status & priority badge, card/stat card, modal/confirm dialog, table/pagination, toast
+- [x] **Fase 5 — Fitur inti:** dashboard ringkasan & list prioritas, projects, tasks & subtask checklist, worklog harian lintas hari, approval & revisi, template aktivitas, laporan & ekspor CSV, manajemen unit/user/pengaturan
+- [x] **Fase 6 — Hardening:** loading/error/empty state, validasi form, responsif mobile drawer, lint & production build

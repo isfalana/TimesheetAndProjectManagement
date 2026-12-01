@@ -1,0 +1,521 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Plus, Search } from 'lucide-react'
+import { useAuth } from '@/app/providers/authContext'
+import { ROLES } from '@/constants/roles'
+import {
+  PRIORITY,
+  PRIORITY_META,
+  TASK_STATUS_META,
+  WORK_MODE,
+  WORK_MODE_LABELS,
+} from '@/constants/statuses'
+import { formatDate, formatMinutes } from '@/lib/format'
+import { projectService, taskService, unitService, userService } from '@/services/api'
+import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
+import {
+  Badge,
+  Button,
+  Input,
+  Modal,
+  Pagination,
+  PriorityBadge,
+  Select,
+  StatusBadge,
+  Textarea,
+} from '@/components/ui'
+import pageStyles from '@/styles/page.module.css'
+
+const EMPTY_TASK_FORM = {
+  project_id: '',
+  assignee_id: '',
+  title: '',
+  description: '',
+  target: '',
+  work_mode: WORK_MODE.PROJECT,
+  priority: PRIORITY.MEDIUM,
+  status: 'IN_PROGRESS',
+  estimated_minutes: 60,
+  start_date: '',
+  deadline: '',
+  reminder_note: '',
+  subtasksText: '',
+}
+
+export default function TasksPage() {
+  const { roleName } = useAuth()
+  const toast = useToast()
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  const [tasks, setTasks] = useState([])
+  const [meta, setMeta] = useState(null)
+  const [projects, setProjects] = useState([])
+  const [units, setUnits] = useState([])
+  const [members, setMembers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const [filters, setFilters] = useState(() => ({
+    search: searchParams.get('search') || '',
+    unit_id: searchParams.get('unit_id') || '',
+    project_id: searchParams.get('project_id') || '',
+    status: searchParams.get('status') || '',
+    work_mode: searchParams.get('work_mode') || '',
+    priority: searchParams.get('priority') || '',
+    overdue: searchParams.get('overdue') === 'true',
+    page: 1,
+  }))
+
+  const [modalOpen, setModalOpen] = useState(false)
+  const [form, setForm] = useState(EMPTY_TASK_FORM)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    const loadDropdowns = async () => {
+      try {
+        const reqs = [projectService.list({ limit: 100 })]
+        if (roleName === ROLES.ADMIN) {
+          reqs.push(unitService.list({ limit: 100, is_active: true }))
+        }
+        if (roleName !== ROLES.STAFF) {
+          reqs.push(userService.list({ limit: 100, is_active: true }))
+        }
+        const res = await Promise.all(reqs)
+        setProjects(res[0]?.items || [])
+        let idx = 1
+        if (roleName === ROLES.ADMIN) {
+          setUnits(res[idx]?.items || [])
+          idx += 1
+        }
+        if (roleName !== ROLES.STAFF) {
+          setMembers(res[idx]?.items || [])
+        }
+      } catch {
+        // Dropdown opsional
+      }
+    }
+    loadDropdowns()
+  }, [roleName])
+
+  const loadTasks = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const params = { page: filters.page, limit: 12 }
+      if (filters.search.trim()) params.search = filters.search.trim()
+      if (roleName === ROLES.ADMIN && filters.unit_id) params.unit_id = filters.unit_id
+      if (filters.project_id) params.project_id = filters.project_id
+      if (filters.status) params.status = filters.status
+      if (filters.work_mode) params.work_mode = filters.work_mode
+      if (filters.priority) params.priority = filters.priority
+      if (filters.overdue) params.overdue = true
+
+      const res = await taskService.list(params)
+      setTasks(res.items)
+      setMeta(res.meta)
+    } catch (err) {
+      setError(err.userMessage || 'Gagal memuat daftar task')
+    } finally {
+      setLoading(false)
+    }
+  }, [filters, roleName])
+
+  useEffect(() => {
+    const id = setTimeout(loadTasks, 0)
+    return () => clearTimeout(id)
+  }, [loadTasks])
+
+  const selectedProject = projects.find((p) => p.id === form.project_id)
+  const eligibleMembers = selectedProject
+    ? members.filter((m) => m.id_unit === selectedProject.unit_id)
+    : members
+
+  const handleOpenCreate = () => {
+    const defaultProject = projects[0]
+    setForm({
+      ...EMPTY_TASK_FORM,
+      project_id: filters.project_id || defaultProject?.id || '',
+      work_mode: defaultProject?.project_type || WORK_MODE.PROJECT,
+    })
+    setModalOpen(true)
+  }
+
+  const handleCreateTask = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const subtasks = form.subtasksText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((title, idx) => ({ title, sort_order: idx }))
+
+      const payload = {
+        project_id: form.project_id,
+        title: form.title.trim(),
+        description: form.description.trim() || null,
+        target: form.target.trim() || null,
+        work_mode: form.work_mode,
+        priority: form.priority,
+        status: form.status,
+        estimated_minutes: Number(form.estimated_minutes) || 0,
+        start_date: form.start_date || null,
+        deadline: form.deadline || null,
+        reminder_note: form.reminder_note.trim() || null,
+        ...(roleName !== ROLES.STAFF && form.assignee_id ? { assignee_id: form.assignee_id } : {}),
+        ...(subtasks.length > 0 ? { subtasks } : {}),
+      }
+
+      await taskService.create(payload)
+      toast.success('Task baru berhasil dibuat')
+      setModalOpen(false)
+      loadTasks()
+    } catch (err) {
+      toast.error(err.userMessage)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleStatusTab = (statusVal) => {
+    const next = { ...filters, status: statusVal, overdue: false, page: 1 }
+    setFilters(next)
+    setSearchParams(statusVal ? { status: statusVal } : {})
+  }
+
+  return (
+    <div className={pageStyles.page}>
+      <div className={pageStyles.pageHeader}>
+        <div>
+          <h1 className={pageStyles.pageTitle}>Tasks & Pekerjaan</h1>
+          <p className={pageStyles.pageSubtitle}>
+            Satu task berkelanjutan lintas hari dengan checklist subtugas, worklog harian, dan riwayat progres.
+          </p>
+        </div>
+        <div className={pageStyles.headerActions}>
+          <Button onClick={handleOpenCreate} disabled={projects.length === 0}>
+            <Plus size={16} /> Tambah Task
+          </Button>
+        </div>
+      </div>
+
+      <div className={pageStyles.tabBar}>
+        <button
+          type="button"
+          className={[pageStyles.tabBtn, !filters.status && !filters.overdue ? pageStyles.tabBtnActive : ''].join(' ')}
+          onClick={() => handleStatusTab('')}
+        >
+          Semua
+        </button>
+        {Object.entries(TASK_STATUS_META).map(([key, item]) => (
+          <button
+            key={key}
+            type="button"
+            className={[pageStyles.tabBtn, filters.status === key ? pageStyles.tabBtnActive : ''].join(' ')}
+            onClick={() => handleStatusTab(key)}
+          >
+            {item.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          className={[pageStyles.tabBtn, filters.overdue ? pageStyles.tabBtnActive : ''].join(' ')}
+          onClick={() => {
+            setFilters((f) => ({ ...f, status: '', overdue: true, page: 1 }))
+            setSearchParams({ overdue: 'true' })
+          }}
+        >
+          Terlambat
+        </button>
+      </div>
+
+      <div className={pageStyles.filterBar}>
+        <Input
+          label="Cari Task"
+          placeholder="Judul atau target task..."
+          leftIcon={<Search size={15} />}
+          value={filters.search}
+          onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
+        />
+        {roleName === ROLES.ADMIN && (
+          <Select
+            label="Unit"
+            value={filters.unit_id}
+            onChange={(e) => setFilters((f) => ({ ...f, unit_id: e.target.value, page: 1 }))}
+          >
+            <option value="">Semua Unit</option>
+            {units.map((u) => (
+              <option key={u.id_unit} value={u.id_unit}>
+                {u.nama_unit}
+              </option>
+            ))}
+          </Select>
+        )}
+        <Select
+          label="Project"
+          value={filters.project_id}
+          onChange={(e) => setFilters((f) => ({ ...f, project_id: e.target.value, page: 1 }))}
+        >
+          <option value="">Semua Project</option>
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </Select>
+        <Select
+          label="Pola Kerja"
+          value={filters.work_mode}
+          onChange={(e) => setFilters((f) => ({ ...f, work_mode: e.target.value, page: 1 }))}
+        >
+          <option value="">Semua Pola</option>
+          {Object.entries(WORK_MODE_LABELS).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </Select>
+        <Select
+          label="Prioritas"
+          value={filters.priority}
+          onChange={(e) => setFilters((f) => ({ ...f, priority: e.target.value, page: 1 }))}
+        >
+          <option value="">Semua Prioritas</option>
+          {Object.entries(PRIORITY_META).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v.label}
+            </option>
+          ))}
+        </Select>
+      </div>
+
+      {error && <AlertBanner message={error} onRetry={loadTasks} />}
+
+      {loading ? (
+        <LoadingSpinner label="Memuat daftar task..." />
+      ) : tasks.length === 0 ? (
+        <EmptyState
+          title="Tidak ada task ditemukan"
+          description="Coba ubah filter atau buat task baru pada project unit Anda."
+          action={
+            projects.length > 0 && (
+              <Button onClick={handleOpenCreate}>
+                <Plus size={16} /> Tambah Task
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <>
+          <div className={pageStyles.grid2}>
+            {tasks.map((task) => {
+              const actualMins = task.actual_minutes ?? task.actual_duration_minutes ?? 0
+              return (
+                <Link
+                  key={task.id}
+                  to={`/tasks/${task.id}`}
+                  className={pageStyles.itemCard}
+                  style={{ textDecoration: 'none', color: 'inherit' }}
+                >
+                  <div className={pageStyles.rowBetween}>
+                    <div className={pageStyles.rowGap}>
+                      <StatusBadge status={task.status} />
+                      <PriorityBadge priority={task.priority} />
+                    </div>
+                    <Badge tone="primary" soft>
+                      {WORK_MODE_LABELS[task.work_mode] || task.work_mode}
+                    </Badge>
+                  </div>
+
+                  <div>
+                    <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600 }}>
+                      {task.title}
+                    </h3>
+                    <span className={pageStyles.muted}>
+                      {task.project?.name || '-'} · {task.unit?.nama_unit || '-'}
+                    </span>
+                  </div>
+
+                  <div>
+                    <div className={pageStyles.rowBetween} style={{ marginBottom: 4 }}>
+                      <span className={pageStyles.muted}>Progres</span>
+                      <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}>
+                        {task.progress_percent}%
+                      </span>
+                    </div>
+                    <div className={pageStyles.progressTrack}>
+                      <div
+                        className={pageStyles.progressFill}
+                        style={{ width: `${task.progress_percent}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className={pageStyles.rowBetween}>
+                    <span className={pageStyles.muted}>
+                      PIC: <strong>{task.assignee?.nama_karyawan || 'Belum ditugaskan'}</strong>
+                    </span>
+                    <span className={pageStyles.muted}>
+                      Deadline: {formatDate(task.deadline)} · Realisasi: {formatMinutes(actualMins)}
+                    </span>
+                  </div>
+                </Link>
+              )
+            })}
+          </div>
+          <Pagination
+            meta={meta}
+            onPageChange={(page) => setFilters((f) => ({ ...f, page }))}
+          />
+        </>
+      )}
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Buat Task Baru"
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" form="create-task-form" loading={saving}>
+              Simpan Task
+            </Button>
+          </>
+        }
+      >
+        <form id="create-task-form" onSubmit={handleCreateTask} className={pageStyles.formGrid}>
+          <Select
+            label="Project"
+            value={form.project_id}
+            onChange={(e) => {
+              const prj = projects.find((p) => p.id === e.target.value)
+              setForm((f) => ({
+                ...f,
+                project_id: e.target.value,
+                work_mode: prj?.project_type || f.work_mode,
+                assignee_id: '',
+              }))
+            }}
+            required
+          >
+            <option value="">Pilih Project</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.unit?.nama_unit || '-'})
+              </option>
+            ))}
+          </Select>
+
+          {roleName !== ROLES.STAFF && (
+            <Select
+              label="Penanggung Jawab (PIC)"
+              value={form.assignee_id}
+              onChange={(e) => setForm((f) => ({ ...f, assignee_id: e.target.value }))}
+            >
+              <option value="">Belum ditugaskan</option>
+              {eligibleMembers.map((m) => (
+                <option key={m.id_nik} value={m.id_nik}>
+                  {m.nama_karyawan} ({m.id_nik})
+                </option>
+              ))}
+            </Select>
+          )}
+
+          <div className={pageStyles.fullSpan}>
+            <Input
+              label="Judul Task"
+              placeholder="Contoh: Implementasi halaman dashboard"
+              value={form.title}
+              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+              required
+            />
+          </div>
+
+          <Select
+            label="Pola Kerja"
+            value={form.work_mode}
+            onChange={(e) => setForm((f) => ({ ...f, work_mode: e.target.value }))}
+          >
+            {Object.entries(WORK_MODE_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </Select>
+
+          <Select
+            label="Prioritas"
+            value={form.priority}
+            onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
+          >
+            {Object.entries(PRIORITY_META).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </Select>
+
+          <Select
+            label="Status Awal"
+            value={form.status}
+            onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
+          >
+            <option value="DRAFT">Draft</option>
+            <option value="IN_PROGRESS">In Progress</option>
+          </Select>
+
+          <Input
+            label="Estimasi Durasi (menit)"
+            type="number"
+            min={0}
+            value={form.estimated_minutes}
+            onChange={(e) => setForm((f) => ({ ...f, estimated_minutes: e.target.value }))}
+          />
+
+          <Input
+            label="Tanggal Mulai"
+            type="date"
+            value={form.start_date}
+            onChange={(e) => setForm((f) => ({ ...f, start_date: e.target.value }))}
+          />
+
+          <Input
+            label="Deadline"
+            type="date"
+            value={form.deadline}
+            onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))}
+          />
+
+          <div className={pageStyles.fullSpan}>
+            <Textarea
+              label="Target Pekerjaan"
+              placeholder="Hasil atau indikator selesai yang diharapkan"
+              value={form.target}
+              onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))}
+            />
+          </div>
+
+          <div className={pageStyles.fullSpan}>
+            <Textarea
+              label="Deskripsi"
+              value={form.description}
+              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+            />
+          </div>
+
+          <div className={pageStyles.fullSpan}>
+            <Textarea
+              label="Daftar Subtask / Checklist Awal (1 baris per item)"
+              placeholder={'Contoh:\nBuat komponen kartu ringkasan\nSambungkan API dashboard'}
+              value={form.subtasksText}
+              onChange={(e) => setForm((f) => ({ ...f, subtasksText: e.target.value }))}
+            />
+          </div>
+        </form>
+      </Modal>
+    </div>
+  )
+}
