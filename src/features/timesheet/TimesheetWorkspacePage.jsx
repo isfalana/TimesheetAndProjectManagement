@@ -1,0 +1,1171 @@
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Download,
+  Edit2,
+  Flag,
+  Kanban,
+  List,
+  Pause,
+  Play,
+  Plus,
+  Square,
+  Table2,
+  Trash2,
+} from 'lucide-react'
+import { useAuth } from '@/app/providers/authContext'
+import { useTimer } from '@/app/providers/timerContext'
+import { ROLES } from '@/constants/roles'
+import {
+  TASK_STATUS,
+  TASK_STATUS_META,
+} from '@/constants/statuses'
+import {
+  addDaysToDateStr,
+  formatDate,
+  formatMediumDate,
+  formatMinutes,
+  formatShortDate,
+  formatTimerHMS,
+  getMondayOfWeek,
+  getTodayDateInput,
+  getWeekDays,
+} from '@/lib/format'
+import {
+  projectService,
+  reportService,
+  taskService,
+  userService,
+  worklogService,
+} from '@/services/api'
+import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
+import {
+  Avatar,
+  AvatarStack,
+  Badge,
+  Button,
+  ConfirmDialog,
+  Input,
+  Modal,
+  PriorityBadge,
+  Select,
+  StatusBadge,
+  Textarea,
+} from '@/components/ui'
+import styles from './TimesheetWorkspacePage.module.css'
+import pageStyles from '@/styles/page.module.css'
+
+const STATUS_GROUP_ORDER = [
+  TASK_STATUS.IN_PROGRESS,
+  TASK_STATUS.DRAFT,
+  TASK_STATUS.REVISION,
+  TASK_STATUS.SUBMITTED,
+  TASK_STATUS.APPROVED,
+]
+
+export default function TimesheetWorkspacePage() {
+  const { roleName } = useAuth()
+  const { timer, elapsedSeconds, startTimer, togglePause, stopTimer } = useTimer()
+  const toast = useToast()
+  const canReview = roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT
+
+  const [view, setView] = useState('grid') // 'grid' | 'list' | 'board'
+  const [weekMonday, setWeekMonday] = useState(() => getMondayOfWeek(getTodayDateInput()))
+  const todayIso = getTodayDateInput()
+
+  const [tasks, setTasks] = useState([])
+  const [worklogs, setWorklogs] = useState([])
+  const [projects, setProjects] = useState([])
+  const [members, setMembers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const [filterProject, setFilterProject] = useState('')
+  const [filterMember, setFilterMember] = useState('')
+  const [collapsedGroups, setCollapsedGroups] = useState({})
+
+  // Selected Cell / Log Time Modal
+  const [selectedCell, setSelectedCell] = useState(null) // { taskId, dateIso }
+  const [logModalOpen, setLogModalOpen] = useState(false)
+  const [editingWorklogId, setEditingWorklogId] = useState(null)
+  const [logForm, setLogForm] = useState({
+    task_id: '',
+    work_date: todayIso,
+    duration_minutes: 60,
+    progress_percent: 50,
+    description: '',
+    obstacles: '',
+    next_reminder: '',
+    mark_submitted: false,
+  })
+  const [savingLog, setSavingLog] = useState(false)
+  const [dailyWarnings, setDailyWarnings] = useState([])
+
+  // Delete worklog confirm
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+
+  // Start Timer Picker Modal
+  const [timerPickerOpen, setTimerPickerOpen] = useState(false)
+
+  const weekDays = useMemo(() => getWeekDays(weekMonday), [weekMonday])
+  const weekStart = weekDays[0].iso
+  const weekEnd = weekDays[6].iso
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const taskParams = { limit: 100 }
+      const wlParams = { start_date: weekStart, end_date: weekEnd, limit: 100 }
+      if (filterProject) {
+        taskParams.project_id = filterProject
+        wlParams.project_id = filterProject
+      }
+      if (roleName !== ROLES.STAFF && filterMember) {
+        taskParams.assignee_id = filterMember
+        wlParams.user_id = filterMember
+      }
+
+      const reqs = [
+        taskService.list(taskParams),
+        worklogService.list(wlParams),
+        projectService.list({ limit: 100 }),
+      ]
+      if (roleName !== ROLES.STAFF) {
+        reqs.push(userService.list({ limit: 100, is_active: true }))
+      }
+
+      const res = await Promise.all(reqs)
+      setTasks(res[0]?.items || [])
+      setWorklogs(res[1]?.items || [])
+      setProjects(res[2]?.items || [])
+      if (roleName !== ROLES.STAFF) {
+        setMembers(res[3]?.items || [])
+      }
+    } catch (err) {
+      setError(err.userMessage || 'Gagal memuat data timesheet')
+    } finally {
+      setLoading(false)
+    }
+  }, [weekStart, weekEnd, filterProject, filterMember, roleName])
+
+  useEffect(() => {
+    const id = setTimeout(loadData, 0)
+    return () => clearTimeout(id)
+  }, [loadData])
+
+  // Aggregate worklogs by [task_id][work_date]
+  const cellMap = useMemo(() => {
+    const map = {}
+    for (const w of worklogs) {
+      const d = String(w.work_date).slice(0, 10)
+      if (!map[w.task_id]) map[w.task_id] = {}
+      if (!map[w.task_id][d]) map[w.task_id][d] = { totalMinutes: 0, entries: [] }
+      map[w.task_id][d].totalMinutes += Number(w.duration_minutes || 0)
+      map[w.task_id][d].entries.push(w)
+    }
+    return map
+  }, [worklogs])
+
+  const dailyTotals = useMemo(() => {
+    const totals = {}
+    let weekGrandTotal = 0
+    for (const day of weekDays) {
+      totals[day.iso] = 0
+    }
+    for (const w of worklogs) {
+      const d = String(w.work_date).slice(0, 10)
+      if (totals[d] !== undefined) {
+        totals[d] += Number(w.duration_minutes || 0)
+      }
+      weekGrandTotal += Number(w.duration_minutes || 0)
+    }
+    return { byDay: totals, weekGrandTotal }
+  }, [worklogs, weekDays])
+
+  const taskTotalsMap = useMemo(() => {
+    const m = {}
+    for (const w of worklogs) {
+      m[w.task_id] = (m[w.task_id] || 0) + Number(w.duration_minutes || 0)
+    }
+    return m
+  }, [worklogs])
+
+  const groupedTasks = useMemo(() => {
+    return STATUS_GROUP_ORDER.map((st) => {
+      const list = tasks.filter((t) => t.status === st)
+      const groupMinutes = list.reduce((sum, t) => sum + (taskTotalsMap[t.id] || 0), 0)
+      return { status: st, items: list, totalMinutes: groupMinutes }
+    }).filter((g) => g.items.length > 0)
+  }, [tasks, taskTotalsMap])
+
+  const openLogModalForCell = (task, dateIso) => {
+    setSelectedCell({ taskId: task.id, dateIso })
+    setEditingWorklogId(null)
+    setDailyWarnings([])
+    setLogForm({
+      task_id: task.id,
+      work_date: dateIso,
+      duration_minutes: 60,
+      progress_percent: task.progress_percent ?? 0,
+      description: '',
+      obstacles: '',
+      next_reminder: '',
+      mark_submitted: false,
+    })
+    setLogModalOpen(true)
+  }
+
+  const openGeneralLogModal = (prefillTask = null, prefillMinutes = 60) => {
+    const fallbackTask = prefillTask || tasks[0]
+    setSelectedCell(null)
+    setEditingWorklogId(null)
+    setDailyWarnings([])
+    setLogForm({
+      task_id: fallbackTask?.id || '',
+      work_date: todayIso,
+      duration_minutes: prefillMinutes,
+      progress_percent: fallbackTask?.progress_percent ?? 0,
+      description: '',
+      obstacles: '',
+      next_reminder: '',
+      mark_submitted: false,
+    })
+    setLogModalOpen(true)
+  }
+
+  const handleStopActiveTimer = () => {
+    const snapshot = stopTimer()
+    if (!snapshot) return
+    const matchingTask = tasks.find((t) => t.id === snapshot.taskId) || {
+      id: snapshot.taskId,
+      progress_percent: 0,
+    }
+    openGeneralLogModal(matchingTask, snapshot.durationMinutes)
+  }
+
+  const handleSaveLog = async (e) => {
+    e.preventDefault()
+    setSavingLog(true)
+    setDailyWarnings([])
+    try {
+      if (editingWorklogId) {
+        const { meta } = await worklogService.update(editingWorklogId, {
+          work_date: logForm.work_date,
+          duration_minutes: Number(logForm.duration_minutes),
+          progress_percent: Number(logForm.progress_percent),
+          description: logForm.description.trim(),
+          obstacles: logForm.obstacles.trim() || null,
+          next_reminder: logForm.next_reminder.trim() || null,
+        })
+        if (meta?.warnings?.length) {
+          setDailyWarnings(meta.warnings)
+          toast.warning(meta.warnings[0])
+        } else {
+          toast.success('Worklog diperbarui')
+        }
+      } else {
+        const { meta } = await worklogService.create({
+          task_id: logForm.task_id,
+          work_date: logForm.work_date,
+          duration_minutes: Number(logForm.duration_minutes),
+          progress_percent: Number(logForm.progress_percent),
+          description: logForm.description.trim(),
+          obstacles: logForm.obstacles.trim() || null,
+          next_reminder: logForm.next_reminder.trim() || null,
+          mark_submitted: logForm.mark_submitted,
+        })
+        if (meta?.warnings?.length) {
+          setDailyWarnings(meta.warnings)
+          toast.warning(meta.warnings[0])
+        } else {
+          toast.success('Worklog berhasil dicatat')
+        }
+      }
+      setLogModalOpen(false)
+      loadData()
+    } catch (err) {
+      toast.error(err.userMessage)
+    } finally {
+      setSavingLog(false)
+    }
+  }
+
+  const handleDeleteWorklog = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      await worklogService.remove(deleteTarget.id)
+      toast.success('Worklog dihapus')
+      setDeleteTarget(null)
+      loadData()
+    } catch (err) {
+      toast.error(err.userMessage)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const handleQuickStatusChange = async (task, nextStatus) => {
+    try {
+      await taskService.changeStatus(task.id, {
+        status: nextStatus,
+        progress_percent: nextStatus === TASK_STATUS.APPROVED ? 100 : task.progress_percent,
+      })
+      toast.success(`Status task diubah ke ${TASK_STATUS_META[nextStatus]?.label}`)
+      loadData()
+    } catch (err) {
+      toast.error(err.userMessage)
+    }
+  }
+
+  const cellEntries = useMemo(() => {
+    if (!selectedCell) return []
+    return cellMap[selectedCell.taskId]?.[selectedCell.dateIso]?.entries || []
+  }, [selectedCell, cellMap])
+
+  const teamNames = useMemo(
+    () => tasks.map((t) => t.assignee?.nama_karyawan).filter(Boolean),
+    [tasks],
+  )
+
+  const currentWeekMonday = getMondayOfWeek(todayIso)
+  const lastWeekMonday = addDaysToDateStr(currentWeekMonday, -7)
+
+  const pendingApprovalCount = tasks.filter((t) => t.status === TASK_STATUS.SUBMITTED).length
+  const revisionCount = tasks.filter((t) => t.status === TASK_STATUS.REVISION).length
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.breadcrumb}>
+        <Link to="/spaces">Space</Link>
+        <span>/</span>
+        <span>Timesheet</span>
+      </div>
+
+      {/* Header matching Pages 5, 9, 11 */}
+      <div className={styles.titleRow}>
+        <div className={styles.titleLeft}>
+          <div className={styles.titleIcon}>
+            <Clock size={19} />
+          </div>
+          <div>
+            <h1 className={styles.title}>Timesheet</h1>
+            <span className={pageStyles.muted}>
+              Pantau waktu kerja tim & catat worklog harian pada task yang berkelanjutan.
+            </span>
+          </div>
+        </div>
+
+        <div className={pageStyles.rowGap}>
+          <AvatarStack names={teamNames} max={4} size={28} />
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => reportService.exportCsv({ type: 'worklogs', start_date: weekStart, end_date: weekEnd })}
+          >
+            <Download size={14} /> Export
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setTimerPickerOpen(true)}
+            disabled={tasks.length === 0}
+          >
+            <Play size={14} /> Start timer
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => openGeneralLogModal()}
+            disabled={tasks.length === 0}
+          >
+            <Plus size={14} /> Log time
+          </Button>
+        </div>
+      </div>
+
+      {/* View Switcher Tabs (Grid | List | Board) + Filters */}
+      <div className={styles.viewTabsRow}>
+        <div className={styles.viewTabs}>
+          <button
+            type="button"
+            className={[styles.viewTab, view === 'grid' ? styles.viewTabActive : ''].join(' ')}
+            onClick={() => setView('grid')}
+          >
+            <Table2 size={15} /> Grid
+          </button>
+          <button
+            type="button"
+            className={[styles.viewTab, view === 'list' ? styles.viewTabActive : ''].join(' ')}
+            onClick={() => setView('list')}
+          >
+            <List size={15} /> List
+          </button>
+          <button
+            type="button"
+            className={[styles.viewTab, view === 'board' ? styles.viewTabActive : ''].join(' ')}
+            onClick={() => setView('board')}
+          >
+            <Kanban size={15} /> Board
+          </button>
+        </div>
+
+        <div className={pageStyles.rowGap}>
+          <select
+            value={filterProject}
+            onChange={(e) => setFilterProject(e.target.value)}
+            style={{
+              height: 32,
+              padding: '0 10px',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--color-divider)',
+              backgroundColor: '#fff',
+              fontSize: 12,
+            }}
+          >
+            <option value="">Semua Project</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+
+          {roleName !== ROLES.STAFF && (
+            <select
+              value={filterMember}
+              onChange={(e) => setFilterMember(e.target.value)}
+              style={{
+                height: 32,
+                padding: '0 10px',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--color-divider)',
+                backgroundColor: '#fff',
+                fontSize: 12,
+              }}
+            >
+              <option value="">Semua Anggota</option>
+              {members.map((m) => (
+                <option key={m.id_nik} value={m.id_nik}>
+                  {m.nama_karyawan}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+
+      {/* Live Running Task Timer Banner (Pages 9 & 11) */}
+      {timer && (
+        <div className={styles.timerBanner}>
+          <div className={styles.timerLeft}>
+            <div className={styles.timerBadge}>
+              <Clock size={18} />
+            </div>
+            <div>
+              <strong style={{ fontSize: 14, display: 'block' }}>{timer.taskTitle}</strong>
+              <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                {timer.paused ? 'Timer dijeda' : 'Running task'}
+                {timer.projectName ? ` · ${timer.projectName}` : ''}
+              </span>
+            </div>
+          </div>
+
+          <div className={styles.timerRight}>
+            <span className={styles.timerClock}>{formatTimerHMS(elapsedSeconds)}</span>
+            <button
+              type="button"
+              className={styles.pauseBtn}
+              onClick={togglePause}
+              title={timer.paused ? 'Lanjutkan' : 'Jeda'}
+            >
+              {timer.paused ? <Play size={14} /> : <Pause size={14} />}
+            </button>
+            <button
+              type="button"
+              className={styles.stopBtn}
+              onClick={handleStopActiveTimer}
+              title="Selesai & Catat Worklog"
+            >
+              <Square size={13} fill="#fff" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Week Navigation Bar */}
+      <div className={styles.weekBar}>
+        <div className={styles.weekNav}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setWeekMonday((m) => addDaysToDateStr(m, -7))}
+            aria-label="Minggu sebelumnya"
+          >
+            <ChevronLeft size={15} />
+          </Button>
+          <span className={styles.weekLabel}>
+            {formatShortDate(weekStart)} – {formatMediumDate(weekEnd)}
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setWeekMonday((m) => addDaysToDateStr(m, 7))}
+            aria-label="Minggu berikutnya"
+          >
+            <ChevronRight size={15} />
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setWeekMonday(currentWeekMonday)}
+          >
+            Today
+          </Button>
+        </div>
+
+        <div className={styles.weekQuickGroup}>
+          <button
+            type="button"
+            className={[
+              styles.weekQuickBtn,
+              weekMonday === currentWeekMonday ? styles.weekQuickBtnActive : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            onClick={() => setWeekMonday(currentWeekMonday)}
+          >
+            This Week
+          </button>
+          <button
+            type="button"
+            className={[
+              styles.weekQuickBtn,
+              weekMonday === lastWeekMonday ? styles.weekQuickBtnActive : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            onClick={() => setWeekMonday(lastWeekMonday)}
+          >
+            Last Week
+          </button>
+        </div>
+      </div>
+
+      {error && <AlertBanner message={error} onRetry={loadData} />}
+
+      {loading ? (
+        <LoadingSpinner label="Memuat timesheet..." />
+      ) : view === 'grid' ? (
+        /* ================= GRID VIEW (Pages 9 & 11) ================= */
+        <div className={styles.gridCard}>
+          <div className={styles.gridScroll}>
+            <table className={styles.gridTable}>
+              <thead>
+                <tr>
+                  <th>Task Name</th>
+                  <th style={{ width: 70 }}>Assignee</th>
+                  {weekDays.map((d) => (
+                    <th key={d.iso} className={d.iso === todayIso ? styles.thToday : ''}>
+                      <div>{d.dayName}</div>
+                      <div style={{ fontSize: 13, fontWeight: 700 }}>{d.dayNum}</div>
+                    </th>
+                  ))}
+                  <th style={{ width: 82 }}>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groupedTasks.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} style={{ padding: 36, textAlign: 'center', color: 'var(--color-text-secondary)' }}>
+                      Belum ada task pada filter ini. Buat task baru atau ubah filter.
+                    </td>
+                  </tr>
+                ) : (
+                  groupedTasks.map((group) => {
+                    const isCollapsed = Boolean(collapsedGroups[group.status])
+                    return (
+                      <Fragment key={group.status}>
+                        <tr className={styles.groupRow}>
+                          <td colSpan={9}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCollapsedGroups((prev) => ({
+                                  ...prev,
+                                  [group.status]: !prev[group.status],
+                                }))
+                              }
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 8,
+                                fontWeight: 700,
+                              }}
+                            >
+                              {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                              <StatusBadge status={group.status} />
+                              <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>
+                                {group.items.length}
+                              </span>
+                            </button>
+                          </td>
+                          <td style={{ textAlign: 'center', color: 'var(--color-text-secondary)' }}>
+                            {formatMinutes(group.totalMinutes)}
+                          </td>
+                        </tr>
+
+                        {!isCollapsed &&
+                          group.items.map((task) => {
+                            const rowTotal = taskTotalsMap[task.id] || 0
+                            return (
+                              <tr key={task.id} className={styles.taskRow}>
+                                <td>
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                    <div style={{ minWidth: 0 }}>
+                                      <Link
+                                        to={`/tasks/${task.id}`}
+                                        style={{ fontWeight: 600, color: 'var(--color-text)', fontSize: 13 }}
+                                      >
+                                        {task.title}
+                                      </Link>
+                                      <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                                        {task.project?.name || '-'}
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => startTimer(task)}
+                                      title="Mulai timer pada task ini"
+                                      style={{
+                                        color: 'var(--color-primary)',
+                                        padding: 4,
+                                        borderRadius: 6,
+                                        flexShrink: 0,
+                                      }}
+                                    >
+                                      <Play size={13} />
+                                    </button>
+                                  </div>
+                                </td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <Avatar name={task.assignee?.nama_karyawan} size={26} />
+                                </td>
+                                {weekDays.map((d) => {
+                                  const cell = cellMap[task.id]?.[d.iso]
+                                  const mins = cell?.totalMinutes || 0
+                                  const isSelected =
+                                    selectedCell?.taskId === task.id &&
+                                    selectedCell?.dateIso === d.iso
+                                  return (
+                                    <td key={d.iso} style={{ textAlign: 'center' }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => openLogModalForCell(task, d.iso)}
+                                        className={[
+                                          styles.timeCell,
+                                          mins > 0 ? styles.timeCellFilled : styles.timeCellEmpty,
+                                          isSelected ? styles.timeCellSelected : '',
+                                        ]
+                                          .filter(Boolean)
+                                          .join(' ')}
+                                        title={`Catat worklog ${task.title} (${formatDate(d.iso)})`}
+                                      >
+                                        {mins > 0 ? formatMinutes(mins) : '—'}
+                                      </button>
+                                    </td>
+                                  )
+                                })}
+                                <td style={{ textAlign: 'center', fontWeight: 700, fontSize: 13 }}>
+                                  {rowTotal > 0 ? formatMinutes(rowTotal) : '—'}
+                                </td>
+                              </tr>
+                            )
+                          })}
+                      </Fragment>
+                    )
+                  })
+                )}
+
+                {/* Daily Total Footer Row matching Pages 9 & 11 */}
+                <tr className={styles.totalRow}>
+                  <td colSpan={2}>∑ Daily Total</td>
+                  {weekDays.map((d) => (
+                    <td key={d.iso}>
+                      {dailyTotals.byDay[d.iso] > 0
+                        ? formatMinutes(dailyTotals.byDay[d.iso])
+                        : '—'}
+                    </td>
+                  ))}
+                  <td>{formatMinutes(dailyTotals.weekGrandTotal)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className={styles.gridFooter}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--color-success)' }}>
+              <CheckCircle2 size={14} /> All changes saved
+            </span>
+            <span>
+              {tasks.length} tasks · {new Set(teamNames).size} team members ·{' '}
+              <strong style={{ color: 'var(--color-primary)' }}>
+                {formatMinutes(dailyTotals.weekGrandTotal)} this week
+              </strong>
+            </span>
+          </div>
+        </div>
+      ) : view === 'list' ? (
+        /* ================= LIST VIEW ================= */
+        worklogs.length === 0 ? (
+          <EmptyState
+            title="Belum ada catatan waktu minggu ini"
+            description="Klik sel pada Grid atau tombol + Log time untuk mencatat aktivitas harian."
+          />
+        ) : (
+          <div className={pageStyles.stack}>
+            {worklogs.map((w) => (
+              <div key={w.id} className={pageStyles.itemCard}>
+                <div className={pageStyles.rowBetween}>
+                  <div className={pageStyles.rowGap}>
+                    <strong>{formatDate(w.work_date)}</strong>
+                    <Badge tone="primary" soft>
+                      {formatMinutes(w.duration_minutes)}
+                    </Badge>
+                    <Badge tone="info" soft>
+                      {w.progress_percent}%
+                    </Badge>
+                  </div>
+                  <StatusBadge status={w.approval_status} type="worklog" />
+                </div>
+                <Link to={`/tasks/${w.task_id}`} style={{ fontWeight: 600 }}>
+                  {w.task?.title || '-'}
+                </Link>
+                <p style={{ fontSize: 13 }}>{w.description}</p>
+                {w.obstacles && (
+                  <p style={{ fontSize: 12, color: 'var(--color-error)' }}>
+                    Kendala: {w.obstacles}
+                  </p>
+                )}
+                <div className={pageStyles.rowBetween}>
+                  <span className={pageStyles.muted}>
+                    {w.user?.nama_karyawan || w.user_id} · {w.unit?.nama_unit || '-'}
+                  </span>
+                  <div className={pageStyles.rowGap}>
+                    {w.approval_status !== 'APPROVED' && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setEditingWorklogId(w.id)
+                            setSelectedCell(null)
+                            setLogForm({
+                              task_id: w.task_id,
+                              work_date: String(w.work_date).slice(0, 10),
+                              duration_minutes: w.duration_minutes,
+                              progress_percent: w.progress_percent,
+                              description: w.description || '',
+                              obstacles: w.obstacles || '',
+                              next_reminder: w.next_reminder || '',
+                              mark_submitted: false,
+                            })
+                            setLogModalOpen(true)
+                          }}
+                        >
+                          <Edit2 size={14} />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setDeleteTarget(w)}
+                        >
+                          <Trash2 size={14} style={{ color: 'var(--color-error)' }} />
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+        /* ================= BOARD (KANBAN) VIEW (Page 5) ================= */
+        <div className={pageStyles.stack}>
+          <div className={styles.kpiStrip}>
+            <div className={styles.kpiCard}>
+              <span className={pageStyles.muted}>Total tracked (minggu ini)</span>
+              <span className={styles.kpiValue}>
+                {formatMinutes(dailyTotals.weekGrandTotal)}
+              </span>
+              <span className={pageStyles.muted}>{worklogs.length} time entries</span>
+            </div>
+            <div className={styles.kpiCard}>
+              <span className={pageStyles.muted}>Total tasks</span>
+              <span className={styles.kpiValue} style={{ color: 'var(--color-text)' }}>
+                {tasks.length}
+              </span>
+              <span className={pageStyles.muted}>
+                {tasks.filter((t) => t.status === TASK_STATUS.IN_PROGRESS).length} sedang berjalan
+              </span>
+            </div>
+            <div className={styles.kpiCard}>
+              <span className={pageStyles.muted}>Perlu Revisi</span>
+              <span className={styles.kpiValue} style={{ color: '#b45309' }}>
+                {revisionCount}
+              </span>
+              <span className={pageStyles.muted}>Tindak lanjut segera</span>
+            </div>
+            <div className={styles.kpiCard}>
+              <span className={pageStyles.muted}>Pending approval</span>
+              <span className={styles.kpiValue} style={{ color: 'var(--color-info)' }}>
+                {pendingApprovalCount}
+              </span>
+              <span className={pageStyles.muted}>Status Submitted</span>
+            </div>
+          </div>
+
+          <div className={styles.boardGrid}>
+            {STATUS_GROUP_ORDER.map((colStatus) => {
+              const colTasks = tasks.filter((t) => t.status === colStatus)
+              return (
+                <div key={colStatus} className={styles.boardCol}>
+                  <div className={styles.boardColHeader}>
+                    <StatusBadge status={colStatus} />
+                    <span style={{ color: 'var(--color-text-secondary)' }}>
+                      {colTasks.length}
+                    </span>
+                  </div>
+
+                  {colTasks.map((t) => {
+                    const mins = t.actual_minutes ?? t.actual_duration_minutes ?? 0
+                    return (
+                      <div key={t.id} className={styles.boardCard}>
+                        <div className={pageStyles.rowBetween}>
+                          <PriorityBadge priority={t.priority} />
+                          <button
+                            type="button"
+                            onClick={() => startTimer(t)}
+                            title="Mulai timer"
+                            style={{ color: 'var(--color-primary)' }}
+                          >
+                            <Play size={13} />
+                          </button>
+                        </div>
+
+                        <Link
+                          to={`/tasks/${t.id}`}
+                          style={{ fontWeight: 600, fontSize: 13, color: 'var(--color-text)' }}
+                        >
+                          {t.title}
+                        </Link>
+
+                        <div className={pageStyles.rowBetween}>
+                          <Avatar name={t.assignee?.nama_karyawan} size={24} />
+                          {t.deadline && (
+                            <span style={{ fontSize: 11, color: 'var(--color-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Calendar size={11} /> {formatShortDate(t.deadline)}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className={pageStyles.rowBetween}>
+                          <span className={styles.loggedPill}>
+                            <Clock size={11} /> {formatMinutes(mins)} logged
+                          </span>
+                          <Flag size={12} style={{ color: 'var(--color-text-secondary)' }} />
+                        </div>
+
+                        {colStatus === TASK_STATUS.DRAFT && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleQuickStatusChange(t, TASK_STATUS.IN_PROGRESS)}
+                          >
+                            Mulai Kerjakan
+                          </Button>
+                        )}
+                        {colStatus === TASK_STATUS.IN_PROGRESS && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleQuickStatusChange(t, TASK_STATUS.SUBMITTED)}
+                          >
+                            Kirim (Submit)
+                          </Button>
+                        )}
+                        {canReview && colStatus === TASK_STATUS.SUBMITTED && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => handleQuickStatusChange(t, TASK_STATUS.APPROVED)}
+                          >
+                            Approve
+                          </Button>
+                        )}
+                      </div>
+                    )
+                  })}
+
+                  <Link
+                    to="/tasks?create=1"
+                    style={{
+                      padding: '8px',
+                      borderRadius: 8,
+                      fontSize: 12,
+                      color: 'var(--color-text-secondary)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    <Plus size={14} /> Add Task
+                  </Link>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Log Time / Cell Inspector */}
+      <Modal
+        open={logModalOpen}
+        onClose={() => setLogModalOpen(false)}
+        title={
+          editingWorklogId
+            ? 'Perbarui Time Entry'
+            : selectedCell
+              ? `Log Time · ${formatDate(selectedCell.dateIso)}`
+              : 'Catat Worklog Harian'
+        }
+        size="md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setLogModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" form="cell-worklog-form" loading={savingLog}>
+              {editingWorklogId ? 'Perbarui' : 'Simpan Time Entry'}
+            </Button>
+          </>
+        }
+      >
+        {dailyWarnings.map((w, i) => (
+          <div key={i} style={{ marginBottom: 12 }}>
+            <AlertBanner tone="warning" message={w} />
+          </div>
+        ))}
+
+        {cellEntries.length > 0 && !editingWorklogId && (
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, color: 'var(--color-text-secondary)' }}>
+              Catatan yang sudah tersimpan pada tanggal ini:
+            </div>
+            <div className={pageStyles.stack}>
+              {cellEntries.map((entry) => (
+                <div
+                  key={entry.id}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    backgroundColor: 'var(--color-background)',
+                    border: '1px solid var(--color-border)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ fontSize: 12 }}>
+                    <strong>{formatMinutes(entry.duration_minutes)}</strong> — {entry.description}
+                  </div>
+                  {entry.approval_status !== 'APPROVED' && (
+                    <div className={pageStyles.rowGap}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setEditingWorklogId(entry.id)
+                          setLogForm({
+                            task_id: entry.task_id,
+                            work_date: String(entry.work_date).slice(0, 10),
+                            duration_minutes: entry.duration_minutes,
+                            progress_percent: entry.progress_percent,
+                            description: entry.description || '',
+                            obstacles: entry.obstacles || '',
+                            next_reminder: entry.next_reminder || '',
+                            mark_submitted: false,
+                          })
+                        }}
+                      >
+                        <Edit2 size={13} />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setLogModalOpen(false)
+                          setDeleteTarget(entry)
+                        }}
+                      >
+                        <Trash2 size={13} style={{ color: 'var(--color-error)' }} />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <form id="cell-worklog-form" onSubmit={handleSaveLog} className={pageStyles.formGrid}>
+          <div className={pageStyles.fullSpan}>
+            <Select
+              label="Task"
+              disabled={Boolean(editingWorklogId) || Boolean(selectedCell)}
+              value={logForm.task_id}
+              onChange={(e) => {
+                const t = tasks.find((x) => x.id === e.target.value)
+                setLogForm((f) => ({
+                  ...f,
+                  task_id: e.target.value,
+                  progress_percent: t?.progress_percent ?? f.progress_percent,
+                }))
+              }}
+              required
+            >
+              <option value="">Pilih Task</option>
+              {tasks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title} ({t.project?.name || '-'})
+                </option>
+              ))}
+            </Select>
+          </div>
+          <Input
+            label="Tanggal Kerja"
+            type="date"
+            value={logForm.work_date}
+            onChange={(e) => setLogForm((f) => ({ ...f, work_date: e.target.value }))}
+            required
+          />
+          <Input
+            label="Durasi (menit)"
+            type="number"
+            min={1}
+            max={1440}
+            hint={`Setara ${formatMinutes(logForm.duration_minutes)}`}
+            value={logForm.duration_minutes}
+            onChange={(e) => setLogForm((f) => ({ ...f, duration_minutes: e.target.value }))}
+            required
+          />
+          <Input
+            label="Progres Task (%)"
+            type="number"
+            min={0}
+            max={100}
+            value={logForm.progress_percent}
+            onChange={(e) => setLogForm((f) => ({ ...f, progress_percent: e.target.value }))}
+            required
+          />
+          <Input
+            label="Pengingat Berikutnya"
+            placeholder="Opsional..."
+            value={logForm.next_reminder}
+            onChange={(e) => setLogForm((f) => ({ ...f, next_reminder: e.target.value }))}
+          />
+          <div className={pageStyles.fullSpan}>
+            <Textarea
+              label="Deskripsi Pekerjaan"
+              placeholder="Apa yang dikerjakan pada hari ini..."
+              value={logForm.description}
+              onChange={(e) => setLogForm((f) => ({ ...f, description: e.target.value }))}
+              required
+            />
+          </div>
+          <div className={pageStyles.fullSpan}>
+            <Textarea
+              label="Kendala (Opsional)"
+              value={logForm.obstacles}
+              onChange={(e) => setLogForm((f) => ({ ...f, obstacles: e.target.value }))}
+            />
+          </div>
+          {!editingWorklogId && (
+            <div className={pageStyles.fullSpan}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={logForm.mark_submitted}
+                  onChange={(e) =>
+                    setLogForm((f) => ({ ...f, mark_submitted: e.target.checked }))
+                  }
+                />
+                <span>Kirim task untuk approval (Submitted)</span>
+              </label>
+            </div>
+          )}
+        </form>
+      </Modal>
+
+      {/* Modal Start Timer Task Picker */}
+      <Modal
+        open={timerPickerOpen}
+        onClose={() => setTimerPickerOpen(false)}
+        title="Pilih Task untuk Timer"
+        size="sm"
+      >
+        <div className={pageStyles.stack}>
+          {tasks
+            .filter((t) => t.status !== TASK_STATUS.APPROVED)
+            .map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  startTimer(t)
+                  setTimerPickerOpen(false)
+                  toast.info(`Timer dimulai: ${t.title}`)
+                }}
+                style={{
+                  textAlign: 'left',
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--color-border)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <div>
+                  <strong style={{ fontSize: 13, display: 'block' }}>{t.title}</strong>
+                  <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                    {t.project?.name || '-'}
+                  </span>
+                </div>
+                <Play size={15} style={{ color: 'var(--color-primary)' }} />
+              </button>
+            ))}
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteWorklog}
+        loading={deleting}
+        title="Hapus Worklog"
+        message="Hapus catatan waktu ini?"
+        confirmLabel="Hapus"
+      />
+    </div>
+  )
+}

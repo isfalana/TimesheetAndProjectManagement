@@ -1,7 +1,6 @@
 /* ============================================================
    Design Tokens — Timesheet Management System (RSPC)
-   Mengacu pada MockUp Desain Project Timesheet.pdf (UI Kit).
-   Ubah nilai di sini saja — jangan hardcode warna di komponen.
+   Mengacu pada MockUp Desain Project Timesheet.pdf (ClickUp-style UI Kit).
    ============================================================ */
 
 :root {
@@ -28,17 +27,18 @@
   --color-text-secondary: #757575;
   --color-text-inverse: #ffffff;
 
-  /* --- State (dihasilkan dari warna dasar) --- */
+  /* --- State & ClickUp-style tints --- */
   --color-primary-hover: #5b3485;
-  --color-primary-light: rgba(108, 63, 153, 0.1);
+  --color-primary-light: rgba(108, 63, 153, 0.09);
+  --color-primary-tint: #f4effa;
   --color-secondary-light: rgba(167, 144, 196, 0.18);
   --color-success-light: rgba(22, 163, 74, 0.12);
   --color-warning-light: rgba(245, 158, 11, 0.14);
   --color-error-light: rgba(220, 38, 38, 0.1);
   --color-info-light: rgba(37, 99, 235, 0.12);
-  --color-neutral-light: #f1f3f5;
+  --color-neutral-light: #f3f4f6;
   --color-sidebar-hover: rgba(255, 255, 255, 0.08);
-  --color-sidebar-active: rgba(167, 144, 196, 0.22);
+  --color-sidebar-active: rgba(167, 144, 196, 0.24);
 
   /* --- Typography (Clear Sans / Inter) --- */
   --font-family: "Inter", "Clear Sans", -apple-system, BlinkMacSystemFont,
@@ -50,7 +50,7 @@
   --font-size-xl: 1.125rem;  /* 18px - H3 */
   --font-size-2xl: 1.25rem;  /* 20px - H2 */
   --font-size-3xl: 1.5rem;   /* 24px - H1 */
-  --font-size-metric: 2.25rem; /* 36px - StatCard metric */
+  --font-size-metric: 2.125rem;
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
@@ -77,15 +77,16 @@
   --radius-full: 999px;
 
   /* --- Shadows --- */
-  --shadow-sm: 0 1px 3px rgba(30, 30, 47, 0.06);
-  --shadow-md: 0 4px 12px rgba(30, 30, 47, 0.08);
+  --shadow-sm: 0 1px 2px rgba(30, 30, 47, 0.05);
+  --shadow-md: 0 4px 14px rgba(30, 30, 47, 0.08);
   --shadow-lg: 0 12px 32px rgba(30, 30, 47, 0.14);
 
-  /* --- Layout --- */
-  --sidebar-width: 248px;
-  --sidebar-width-collapsed: 72px;
-  --topbar-height: 64px;
-  --content-max-width: 1440px;
+  /* --- ClickUp-style Shell Dimensions --- */
+  --rail-width: 64px;
+  --spaces-width: 236px;
+  --right-panel-width: 300px;
+  --topbar-height: 52px;
+  --content-max-width: 1600px;
 
   /* --- Z-index --- */
   --z-dropdown: 100;

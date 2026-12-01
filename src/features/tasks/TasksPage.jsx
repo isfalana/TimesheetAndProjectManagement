@@ -66,7 +66,7 @@ export default function TasksPage() {
     page: 1,
   }))
 
-  const [modalOpen, setModalOpen] = useState(false)
+  const [modalOpen, setModalOpen] = useState(() => searchParams.get('create') === '1')
   const [form, setForm] = useState(EMPTY_TASK_FORM)
   const [saving, setSaving] = useState(false)
 
@@ -81,7 +81,16 @@ export default function TasksPage() {
           reqs.push(userService.list({ limit: 100, is_active: true }))
         }
         const res = await Promise.all(reqs)
-        setProjects(res[0]?.items || [])
+        const loadedProjects = res[0]?.items || []
+        setProjects(loadedProjects)
+        setForm((f) => {
+          if (f.project_id || loadedProjects.length === 0) return f
+          return {
+            ...f,
+            project_id: loadedProjects[0].id,
+            work_mode: loadedProjects[0].project_type || f.work_mode,
+          }
+        })
         let idx = 1
         if (roleName === ROLES.ADMIN) {
           setUnits(res[idx]?.items || [])
