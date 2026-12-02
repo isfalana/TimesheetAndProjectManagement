@@ -77,3 +77,148 @@
   gap: 8px;
   margin-top: 6px;
 }
+
+/* ============ Tab Aktivitas (project 🔁 Rutin, B3) ============ */
+.activityCard {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.activityHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-border);
+  background-color: #fafafa;
+}
+
+.activityHead > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.activityToday {
+  font-size: var(--font-size-sm);
+}
+
+.activityList {
+  display: flex;
+  flex-direction: column;
+}
+
+.activityRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.activityRow:last-child {
+  border-bottom: none;
+}
+
+.activityRow:hover {
+  background-color: rgba(108, 63, 153, 0.025);
+}
+
+.activityDot {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+.activityDotOn {
+  color: var(--color-success);
+}
+
+.activityMain {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.activityAssignee {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.activityTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.activityTitle:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.activityRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.activityAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.activityAction:hover {
+  text-decoration: underline;
+}
+
+.activityFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-top: 1px solid var(--color-border);
+  background-color: #fafafa;
+}
+
+.activityCompletion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.activityTrack {
+  flex: 1;
+  max-width: 220px;
+  height: 8px;
+  background-color: #ebeef2;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.activityFill {
+  height: 100%;
+  background-color: var(--color-primary);
+  border-radius: 999px;
+  transition: width var(--transition-normal);
+}

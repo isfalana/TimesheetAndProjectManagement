@@ -15,6 +15,7 @@ import TaskDetailPage from '@/features/tasks/TaskDetailPage'
 import ApprovalsPage from '@/features/approvals/ApprovalsPage'
 import TemplatesPage from '@/features/templates/TemplatesPage'
 import ReportsPage from '@/features/reports/ReportsPage'
+import TeamsPage from '@/features/teams/TeamsPage'
 import UnitsPage from '@/features/admin/UnitsPage'
 import UsersPage from '@/features/admin/UsersPage'
 import SettingsPage from '@/features/admin/SettingsPage'
@@ -43,6 +44,7 @@ export default function App() {
                   <Route path="/tasks/:id" element={<TaskDetailPage />} />
                   <Route path="/templates" element={<TemplatesPage />} />
                   <Route path="/reports" element={<ReportsPage />} />
+                  <Route path="/teams" element={<TeamsPage />} />
                   <Route path="/profile" element={<ProfilePage />} />
 
                   <Route element={<RoleRoute allowedRoles={[ROLES.ADMIN, ROLES.KEPALA_UNIT]} />}>

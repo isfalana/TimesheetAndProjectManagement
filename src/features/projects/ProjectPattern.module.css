@@ -1,0 +1,297 @@
+/* ================= Pattern picker (B1) ================= */
+.patternGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.patternCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  text-align: left;
+  background-color: #fff;
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition:
+    border-color var(--transition-normal),
+    box-shadow var(--transition-normal),
+    background-color var(--transition-normal);
+}
+
+.patternCard:hover {
+  border-color: var(--color-primary);
+}
+
+.patternCardActive {
+  border-color: var(--color-primary);
+  background-color: rgba(108, 63, 153, 0.05);
+  box-shadow: 0 0 0 1px var(--color-primary);
+}
+
+.patternIcon {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.patternBody {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.patternBody strong {
+  font-size: var(--font-size-sm);
+  letter-spacing: 0.4px;
+  color: var(--color-text);
+}
+
+.patternBody span {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+
+.patternBody em {
+  font-style: normal;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  opacity: 0.75;
+}
+
+.patternCheck {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.patternCardActive .patternCheck {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.patternHint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+/* ================= Segmented filter (B4) ================= */
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background-color: #f3f1f6;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.segBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-normal);
+}
+
+.segBtn:hover {
+  color: var(--color-text);
+}
+
+.segActive {
+  background-color: #fff;
+  color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ================= Template checklist (B2) ================= */
+.tplToolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.tplList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.tplItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: #fff;
+  cursor: pointer;
+  transition: border-color var(--transition-normal);
+}
+
+.tplItem:hover {
+  border-color: var(--color-primary);
+}
+
+.tplItemActive {
+  border-color: var(--color-primary);
+  background-color: rgba(108, 63, 153, 0.05);
+}
+
+.tplCheckbox {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  accent-color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.tplInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tplTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tplTitleRow strong {
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+
+.tplMeta {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.tplTarget {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  font-style: italic;
+}
+
+.tplNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: var(--space-3);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: rgba(108, 63, 153, 0.06);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+/* Step 2 progress & summary */
+.stepProgress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 12px;
+}
+
+.stepProgressBar {
+  width: 100%;
+  height: 8px;
+  background-color: #ebeef2;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.stepProgressFill {
+  height: 100%;
+  background-color: var(--color-primary);
+  border-radius: 999px;
+  transition: width var(--transition-normal);
+}
+
+.stepSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.stepSummaryItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.failList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.failItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-error);
+  background-color: rgba(229, 72, 77, 0.06);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  color: var(--color-text);
+  line-height: 1.5;
+}
+
+@keyframes tplSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin {
+  animation: tplSpin 1s linear infinite;
+}
+
+@media (max-width: 640px) {
+  .patternGrid {
+    grid-template-columns: 1fr;
+  }
+}

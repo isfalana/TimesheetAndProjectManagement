@@ -118,8 +118,26 @@ export default function ReportsPage() {
   }
 
   const taskColumns = [
-    { key: 'title', header: 'Judul Task', render: (r) => <strong>{r.title}</strong> },
-    { key: 'project', header: 'Project', render: (r) => r.project?.name || '-' },
+    {
+      key: 'project',
+      header: 'Project',
+      // Satu baris Project membawahi semua task di dalamnya (rowspan)
+      groupStart: (row, idx, data) => {
+        const key = row.project?.id ?? row.project?.name ?? null
+        const prev = idx > 0 ? data[idx - 1] : null
+        const prevKey = prev ? (prev.project?.id ?? prev.project?.name ?? null) : undefined
+        if (key === prevKey) return { isStart: false }
+        let span = 1
+        for (let i = idx + 1; i < data.length; i += 1) {
+          const nextKey = data[i].project?.id ?? data[i].project?.name ?? null
+          if (nextKey !== key) break
+          span += 1
+        }
+        return { isStart: true, rowSpan: span }
+      },
+      render: (r) => <strong>{r.project?.name || '-'}</strong>,
+    },
+    { key: 'title', header: 'Judul Task', render: (r) => r.title },
     { key: 'unit', header: 'Unit', render: (r) => r.unit?.nama_unit || '-' },
     { key: 'assignee', header: 'PIC', render: (r) => r.assignee?.nama_karyawan || '-' },
     { key: 'priority', header: 'Prioritas', render: (r) => <PriorityBadge priority={r.priority} /> },
@@ -179,6 +197,17 @@ export default function ReportsPage() {
   ]
 
   const items = data?.items || []
+
+  // Kelompokkan baris per project agar rowspan pada kolom Project rapi
+  const tableItems =
+    tab === 'tasks'
+      ? [...items].sort((a, b) => {
+          const pa = a.project?.name || ''
+          const pb = b.project?.name || ''
+          if (pa === pb) return 0
+          return pa.localeCompare(pb)
+        })
+      : items
 
   return (
     <div className={pageStyles.page}>
@@ -372,7 +401,7 @@ export default function ReportsPage() {
                     ? completenessColumns
                     : taskColumns
               }
-              data={items}
+              data={tableItems}
               rowKey={(r) => r.id || r.id_nik}
             />
           )}

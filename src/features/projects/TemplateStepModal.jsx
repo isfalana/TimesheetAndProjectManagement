@@ -1,0 +1,311 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { AlertTriangle, CheckCircle2, Info, Loader2, Search, XCircle } from 'lucide-react'
+import { useAuth } from '@/app/providers/authContext'
+import { ROLES } from '@/constants/roles'
+import { TEMPLATE_FREQUENCY_LABELS } from '@/constants/statuses'
+import { formatMinutes } from '@/lib/format'
+import { templateService, userService } from '@/services/api'
+import { AlertBanner, useToast } from '@/components/feedback'
+import { Badge, Button, Input, Modal, Select } from '@/components/ui'
+import styles from './ProjectPattern.module.css'
+
+/**
+ * Langkah 2 (khusus project 🔁 Rutin): pilih template aktivitas lalu buat task
+ * satu per satu lewat POST /templates/:id/create-task.
+ * Komponen ini dirender secara kondisional oleh parent saat project baru dibuat.
+ */
+export default function TemplateStepModal({ project, unitId, onClose, onCreated }) {
+  const { roleName } = useAuth()
+  const toast = useToast()
+  const isStaff = roleName === ROLES.STAFF
+
+  const [templates, setTemplates] = useState([])
+  const [members, setMembers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState([])
+  const [assigneeId, setAssigneeId] = useState('')
+  const [phase, setPhase] = useState('select') // 'select' | 'running' | 'done'
+  const [progress, setProgress] = useState({ done: 0, total: 0 })
+  const [createdCount, setCreatedCount] = useState(0)
+  const [failures, setFailures] = useState([])
+
+  const loadTemplates = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const reqs = [
+        templateService.list({ include_global: 1, limit: 100, ...(unitId ? { unit_id: unitId } : {}) }),
+      ]
+      if (!isStaff) {
+        reqs.push(userService.list({ limit: 100, is_active: true, ...(unitId ? { unit_id: unitId } : {}) }))
+      }
+      const res = await Promise.all(reqs)
+      setTemplates(res[0]?.items || [])
+      if (!isStaff) setMembers(res[1]?.items || [])
+    } catch (err) {
+      setError(err.userMessage || 'Gagal memuat template aktivitas')
+    } finally {
+      setLoading(false)
+    }
+  }, [unitId, isStaff])
+
+  useEffect(() => {
+    const id = setTimeout(loadTemplates, 0)
+    return () => clearTimeout(id)
+  }, [loadTemplates])
+
+  const visibleTemplates = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return templates
+    return templates.filter(
+      (t) =>
+        t.name?.toLowerCase().includes(q) ||
+        t.description?.toLowerCase().includes(q),
+    )
+  }, [templates, query])
+
+  const toggle = (id) => {
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
+
+  const runCreate = async (ids) => {
+    if (!ids.length) return
+    setPhase('running')
+    setFailures([])
+    setProgress({ done: 0, total: ids.length })
+
+    const failed = []
+    let ok = 0
+    let done = 0
+
+    for (const id of ids) {
+      try {
+        await templateService.createTask(id, {
+          project_id: project.id,
+          ...(assigneeId ? { assignee_id: assigneeId } : {}),
+        })
+        ok += 1
+      } catch (err) {
+        const tpl = templates.find((t) => t.id === id)
+        failed.push({
+          id,
+          name: tpl?.name || 'Aktivitas',
+          message: err.userMessage || 'Gagal membuat task dari template',
+        })
+      }
+      done += 1
+      setProgress({ done, total: ids.length })
+    }
+
+    setCreatedCount((c) => c + ok)
+    setFailures(failed)
+    setPhase('done')
+    if (ok > 0) {
+      toast.success(`${ok} aktivitas rutin berhasil dibuat`)
+      onCreated?.()
+    }
+  }
+
+
+  const footer = (() => {
+    if (phase === 'running') {
+      return (
+        <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>
+          <Loader2 size={13} className={styles.spin} style={{ verticalAlign: -2 }} />{' '}
+          Membuat {progress.done}/{progress.total}...
+        </span>
+      )
+    }
+    if (phase === 'done') {
+      return (
+        <>
+          {failures.length > 0 && (
+            <Button variant="ghost" onClick={() => runCreate(failures.map((f) => f.id))}>
+              <AlertTriangle size={14} /> Coba lagi yang gagal
+            </Button>
+          )}
+          <Button onClick={onClose}>Selesai</Button>
+        </>
+      )
+    }
+    return (
+      <>
+        <Button variant="ghost" onClick={onClose}>
+          Lewati, nanti saja
+        </Button>
+        <Button
+          type="button"
+          disabled={selected.length === 0}
+          onClick={() => runCreate(selected)}
+        >
+          Buat {selected.length} Aktivitas
+        </Button>
+      </>
+    )
+  })()
+
+  return (
+    <Modal
+      open
+      onClose={phase === 'running' ? () => {} : onClose}
+      title={`Tambah Project — Langkah 2 dari 2`}
+      size="md"
+      footer={footer}
+    >
+      <div style={{ marginBottom: 'var(--space-3)' }}>
+        <p className={styles.patternHint} style={{ marginBottom: 6 }}>
+          Project rutin <strong>{project?.name}</strong> sudah dibuat. Centang aktivitas berulang
+          yang ingin langsung dibuatkan task-nya:
+        </p>
+      </div>
+
+      {error && <AlertBanner message={error} onRetry={loadTemplates} />}
+
+      {phase === 'select' && (
+        <>
+          <div className={styles.tplToolbar}>
+            <Input
+              label="Cari aktivitas"
+              placeholder="Nama template..."
+              leftIcon={<Search size={15} />}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+
+          {loading ? (
+            <p className={styles.patternHint}>Memuat daftar template...</p>
+          ) : templates.length === 0 ? (
+            <div className={styles.tplNote}>
+              <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span>
+                Belum ada template aktivitas untuk unit ini. Anda tetap bisa melanjutkan tanpa
+                aktivitas, lalu menambahkannya lewat menu{' '}
+                {!isStaff && <Link to="/templates">Template Aktivitas</Link>}.
+              </span>
+            </div>
+          ) : (
+            <div className={styles.tplList}>
+              {visibleTemplates.map((t) => {
+                const active = selected.includes(t.id)
+                return (
+                  <label
+                    key={t.id}
+                    className={[styles.tplItem, active ? styles.tplItemActive : '']
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
+                    <input
+                      type="checkbox"
+                      className={styles.tplCheckbox}
+                      checked={active}
+                      onChange={() => toggle(t.id)}
+                    />
+                    <span className={styles.tplInfo}>
+                      <span className={styles.tplTitleRow}>
+                        <strong>{t.name}</strong>
+                        <Badge tone="info" soft>
+                          {TEMPLATE_FREQUENCY_LABELS[t.frequency] || t.frequency || '-'}
+                        </Badge>
+                      </span>
+                      <span className={styles.tplMeta}>
+                        {t.unit_id ? 'Unit' : 'Global'} ·{' '}
+                        {t.default_duration_minutes
+                          ? `±${formatMinutes(t.default_duration_minutes)}/hari`
+                          : 'tanpa estimasi'}
+                      </span>
+                      {t.default_target && <span className={styles.tplTarget}>"{t.default_target}"</span>}
+                    </span>
+                  </label>
+                )
+              })}
+              {visibleTemplates.length === 0 && (
+                <p className={styles.patternHint}>Tidak ada template yang cocok dengan pencarian.</p>
+              )}
+            </div>
+          )}
+
+          {!isStaff && (
+            <div style={{ marginTop: 'var(--space-3)' }}>
+              <Select
+                label="PIC untuk aktivitas di atas"
+                value={assigneeId}
+                onChange={(e) => setAssigneeId(e.target.value)}
+              >
+                <option value="">Belum ditugaskan</option>
+                {members.map((m) => (
+                  <option key={m.id_nik} value={m.id_nik}>
+                    {m.nama_karyawan}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+
+          <div className={styles.tplNote}>
+            <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>
+              Satu task rutin dibuat per aktivitas (status Draft, mode Rutin, target & estimasi
+              mengikuti template). Anda bisa melewati langkah ini dan menambahkan aktivitas nanti.
+            </span>
+          </div>
+        </>
+      )}
+
+      {phase === 'running' && (
+        <div className={styles.stepProgress}>
+          <Loader2
+            size={26}
+            className={styles.spin}
+            style={{ color: 'var(--color-primary)' }}
+          />
+          <strong style={{ fontSize: 'var(--font-size-sm)' }}>
+            Membuat {progress.done}/{progress.total} aktivitas...
+          </strong>
+          <div className={styles.stepProgressBar}>
+            <div
+              className={styles.stepProgressFill}
+              style={{
+                width: `${progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {phase === 'done' && (
+        <div className={styles.stepSummary}>
+          <div className={styles.stepSummaryItem}>
+            <CheckCircle2 size={16} style={{ color: 'var(--color-success)', flexShrink: 0 }} />
+            <span>
+              {createdCount > 0
+                ? `${createdCount} aktivitas rutin berhasil dibuat di project ${project?.name}.`
+                : 'Tidak ada aktivitas yang berhasil dibuat.'}
+            </span>
+          </div>
+          {failures.length > 0 && (
+            <>
+              <div className={styles.stepSummaryItem}>
+                <AlertTriangle size={16} style={{ color: 'var(--color-warning)', flexShrink: 0 }} />
+                <span>{failures.length} aktivitas gagal dibuat:</span>
+              </div>
+              <div className={styles.failList}>
+                {failures.map((f) => (
+                  <div key={f.id} className={styles.failItem}>
+                    <XCircle size={14} style={{ color: 'var(--color-error)', flexShrink: 0, marginTop: 1 }} />
+                    <span>
+                      <strong>{f.name}</strong> — {f.message}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </Modal>
+  )
+}
