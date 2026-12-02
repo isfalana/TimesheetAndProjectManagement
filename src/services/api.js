@@ -224,6 +224,11 @@ export const unitService = {
     const res = await http.get('/units', { params })
     return { items: res.data.data || [], meta: res.data.meta || null }
   },
+  // Mengembalikan detail unit beserta members (anggota) dan projects milik unit.
+  async getById(id) {
+    const res = await http.get(`/units/${id}`)
+    return res.data.data
+  },
   async create(payload) {
     const res = await http.post('/units', payload)
     return res.data.data

@@ -26,6 +26,7 @@ import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/
 import {
   Avatar,
   AvatarStack,
+  Badge,
   Button,
   Input,
   Modal,
@@ -36,6 +37,14 @@ import {
 } from '@/components/ui'
 import tsStyles from '@/features/timesheet/TimesheetWorkspacePage.module.css'
 import pageStyles from '@/styles/page.module.css'
+import TemplateStepModal from '@/features/projects/TemplateStepModal'
+import { PatternCards } from '@/features/projects/ProjectPattern'
+import {
+  isRoutinePattern,
+  normalizePattern,
+  patternMeta,
+} from '@/features/projects/patternMeta'
+import RoutineActivityPanel from './RoutineActivityPanel'
 import styles from './SpacesPage.module.css'
 
 export default function SpacesPage() {
@@ -68,6 +77,8 @@ export default function SpacesPage() {
     target: '',
   })
   const [savingProj, setSavingProj] = useState(false)
+  // Langkah 2 (khusus project 🔁 Rutin): pilih template aktivitas
+  const [templateProject, setTemplateProject] = useState(null)
 
   // Add Task modal
   const [taskModalOpen, setTaskModalOpen] = useState(false)
@@ -125,6 +136,7 @@ export default function SpacesPage() {
 
   const currentUnit = units.find((u) => u.id_unit === activeUnitId)
   const currentProject = projectId ? projects.find((p) => p.id === projectId) : null
+  const isRoutineProject = currentProject ? isRoutinePattern(currentProject.project_type) : false
 
   const scopedProjects = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -191,18 +203,26 @@ export default function SpacesPage() {
     e.preventDefault()
     setSavingProj(true)
     try {
-      await projectService.create({
+      const created = await projectService.create({
         ...(roleName === ROLES.ADMIN && projForm.unit_id ? { unit_id: projForm.unit_id } : {}),
         name: projForm.name.trim(),
         code: projForm.code.trim() || null,
         project_type: projForm.project_type,
         start_date: projForm.start_date || null,
-        deadline: projForm.deadline || null,
+        deadline: projForm.project_type === WORK_MODE.ROUTINE ? null : projForm.deadline || null,
         status: projForm.status,
-        target: projForm.target.trim() || null,
+        target: projForm.project_type === WORK_MODE.ROUTINE ? null : projForm.target.trim() || null,
       })
       toast.success('Project berhasil ditambahkan')
       setProjModalOpen(false)
+      if (projForm.project_type === WORK_MODE.ROUTINE && created?.id) {
+        // Lanjut ke Langkah 2: pilih aktivitas rutin dari template
+        setTemplateProject({
+          id: created.id,
+          name: created.name || projForm.name.trim(),
+          unit_id: created.unit_id || projForm.unit_id || null,
+        })
+      }
       loadData()
       reloadTree?.()
     } catch (err) {
@@ -283,12 +303,24 @@ export default function SpacesPage() {
             <Folder size={19} />
           </div>
           <div>
-            <h1 className={tsStyles.title}>
-              {currentProject?.name || currentUnit?.nama_unit || 'Workspace Spaces'}
-            </h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <h1 className={tsStyles.title}>
+                {currentProject?.name || currentUnit?.nama_unit || 'Workspace Spaces'}
+              </h1>
+              {currentProject && (
+                <Badge tone={isRoutineProject ? 'info' : 'primary'} soft>
+                  {patternMeta(currentProject.project_type).icon}{' '}
+                  {patternMeta(currentProject.project_type).shortLabel}
+                </Badge>
+              )}
+            </div>
             <span className={pageStyles.muted}>
               {currentProject
-                ? `${WORK_MODE_LABELS[currentProject.project_type] || currentProject.project_type} · ${currentProject.target || 'Kelompok pekerjaan unit'}`
+                ? isRoutineProject
+                  ? currentProject.start_date
+                    ? `Kegiatan Rutin · mulai ${formatShortDate(String(currentProject.start_date))}`
+                    : 'Kegiatan Rutin · berjalan terus-menerus'
+                  : `${WORK_MODE_LABELS[normalizePattern(currentProject.project_type)] || currentProject.project_type} · ${currentProject.target || 'Kelompok pekerjaan unit'}`
                 : 'Ringkasan project dan tugas dalam unit kerja'}
             </span>
           </div>
@@ -305,7 +337,7 @@ export default function SpacesPage() {
             className={[tsStyles.viewTab, tab === 'overview' ? tsStyles.viewTabActive : ''].join(' ')}
             onClick={() => setTab('overview')}
           >
-            <LayoutList size={15} /> Overview
+            <LayoutList size={15} /> {isRoutineProject ? 'Aktivitas' : 'Overview'}
           </button>
           <button
             type="button"
@@ -314,13 +346,15 @@ export default function SpacesPage() {
           >
             <ListTree size={15} /> List
           </button>
-          <button
-            type="button"
-            className={[tsStyles.viewTab, tab === 'board' ? tsStyles.viewTabActive : ''].join(' ')}
-            onClick={() => setTab('board')}
-          >
-            <Kanban size={15} /> Board
-          </button>
+          {!isRoutineProject && (
+            <button
+              type="button"
+              className={[tsStyles.viewTab, tab === 'board' ? tsStyles.viewTabActive : ''].join(' ')}
+              onClick={() => setTab('board')}
+            >
+              <Kanban size={15} /> Board
+            </button>
+          )}
         </div>
 
         <div className={pageStyles.rowGap}>
@@ -352,9 +386,16 @@ export default function SpacesPage() {
           </div>
 
           {currentProject ? (
-            <Button size="sm" onClick={handleOpenAddTask}>
-              <Plus size={14} /> Add Task
-            </Button>
+            <>
+              {isRoutineProject && (
+                <Button size="sm" variant="ghost" onClick={() => setTemplateProject(currentProject)}>
+                  <Plus size={14} /> Dari Template
+                </Button>
+              )}
+              <Button size="sm" onClick={handleOpenAddTask}>
+                <Plus size={14} /> Add Task
+              </Button>
+            </>
           ) : (
             canManageProject && (
               <Button size="sm" onClick={handleOpenAddProject}>
@@ -369,6 +410,17 @@ export default function SpacesPage() {
 
       {loading ? (
         <LoadingSpinner label="Memuat space..." />
+      ) : isRoutineProject && tab !== 'list' ? (
+        /* ================= TAB AKTIVITAS (project 🔁 Rutin, B3) ================= */
+        <RoutineActivityPanel
+          project={currentProject}
+          tasks={scopedTasks}
+          emptyAction={
+            <Button size="sm" onClick={() => setTemplateProject(currentProject)}>
+              <Plus size={14} /> Tambah dari Template
+            </Button>
+          }
+        />
       ) : tab === 'overview' ? (
         /* ================= OVERVIEW TABLE (Pages 3 & 7) ================= */
         <div className={styles.overviewCard}>
@@ -451,7 +503,8 @@ export default function SpacesPage() {
                 </thead>
                 <tbody>
                   {scopedProjects.map((p) => {
-                    const info = projectProgressMap[p.id] || { progress: 0, team: [] }
+                    const info = projectProgressMap[p.id] || { progress: 0, team: [], taskCount: 0 }
+                    const routine = isRoutinePattern(p.project_type)
                     return (
                       <tr key={p.id}>
                         <td>
@@ -463,20 +516,26 @@ export default function SpacesPage() {
                           </Link>
                         </td>
                         <td>
-                          <div className={styles.pillTrack}>
-                            <div className={styles.pillBar}>
-                              <div
-                                className={styles.pillFill}
-                                style={{ width: `${info.progress}%` }}
-                              />
-                            </div>
-                            <span style={{ fontSize: 12, fontWeight: 600, minWidth: 34 }}>
-                              {info.progress}%
+                          {routine ? (
+                            <span className={pageStyles.muted}>
+                              🔁 {info.taskCount} aktivitas
                             </span>
-                          </div>
+                          ) : (
+                            <div className={styles.pillTrack}>
+                              <div className={styles.pillBar}>
+                                <div
+                                  className={styles.pillFill}
+                                  style={{ width: `${info.progress}%` }}
+                                />
+                              </div>
+                              <span style={{ fontSize: 12, fontWeight: 600, minWidth: 34 }}>
+                                {info.progress}%
+                              </span>
+                            </div>
+                          )}
                         </td>
                         <td>{p.start_date ? formatShortDate(p.start_date) : '—'}</td>
-                        <td>{p.deadline ? formatShortDate(p.deadline) : '—'}</td>
+                        <td>{routine ? '—' : p.deadline ? formatShortDate(p.deadline) : '—'}</td>
                         <td>
                           <StatusBadge status={p.status} type="project" />
                         </td>
@@ -520,7 +579,9 @@ export default function SpacesPage() {
                   </div>
                   <div className={styles.treeBranch}>
                     {pTasks.length === 0 ? (
-                      <span className={pageStyles.muted}>Belum ada task.</span>
+                      <span className={pageStyles.muted}>
+                        {isRoutinePattern(p.project_type) ? 'Belum ada aktivitas.' : 'Belum ada task.'}
+                      </span>
                     ) : (
                       pTasks.map((t) => (
                         <div key={t.id} className={pageStyles.rowBetween}>
@@ -597,6 +658,23 @@ export default function SpacesPage() {
         }
       >
         <form id="space-proj-form" onSubmit={handleCreateProject} className={pageStyles.formGrid}>
+          <div className={pageStyles.fullSpan}>
+            <span
+              style={{
+                display: 'block',
+                marginBottom: 8,
+                fontSize: 'var(--font-size-xs)',
+                fontWeight: 600,
+                color: 'var(--color-text-secondary)',
+              }}
+            >
+              Pola kerja project ini seperti apa? *
+            </span>
+            <PatternCards
+              value={projForm.project_type}
+              onChange={(v) => setProjForm((f) => ({ ...f, project_type: v }))}
+            />
+          </div>
           {roleName === ROLES.ADMIN && (
             <Select
               label="Unit"
@@ -623,17 +701,41 @@ export default function SpacesPage() {
             value={projForm.code}
             onChange={(e) => setProjForm((f) => ({ ...f, code: e.target.value }))}
           />
-          <Select
-            label="Tipe Kerja"
-            value={projForm.project_type}
-            onChange={(e) => setProjForm((f) => ({ ...f, project_type: e.target.value }))}
-          >
-            {Object.entries(WORK_MODE_LABELS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </Select>
+          <Input
+            label={
+              isRoutinePattern(projForm.project_type)
+                ? 'Mulai Berlaku (awal periode)'
+                : 'Tanggal Mulai'
+            }
+            type="date"
+            value={projForm.start_date}
+            onChange={(e) => setProjForm((f) => ({ ...f, start_date: e.target.value }))}
+          />
+          {isRoutinePattern(projForm.project_type) ? (
+            <div>
+              <span
+                style={{
+                  display: 'block',
+                  marginBottom: 6,
+                  fontSize: 'var(--font-size-xs)',
+                  fontWeight: 600,
+                  color: 'var(--color-text-secondary)',
+                }}
+              >
+                Deadline
+              </span>
+              <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
+                🔁 Tanpa deadline — kegiatan rutin berjalan terus-menerus.
+              </p>
+            </div>
+          ) : (
+            <Input
+              label="Deadline"
+              type="date"
+              value={projForm.deadline}
+              onChange={(e) => setProjForm((f) => ({ ...f, deadline: e.target.value }))}
+            />
+          )}
           <Select
             label="Status"
             value={projForm.status}
@@ -645,25 +747,15 @@ export default function SpacesPage() {
               </option>
             ))}
           </Select>
-          <Input
-            label="Tanggal Mulai"
-            type="date"
-            value={projForm.start_date}
-            onChange={(e) => setProjForm((f) => ({ ...f, start_date: e.target.value }))}
-          />
-          <Input
-            label="Deadline"
-            type="date"
-            value={projForm.deadline}
-            onChange={(e) => setProjForm((f) => ({ ...f, deadline: e.target.value }))}
-          />
-          <div className={pageStyles.fullSpan}>
-            <Textarea
-              label="Target"
-              value={projForm.target}
-              onChange={(e) => setProjForm((f) => ({ ...f, target: e.target.value }))}
-            />
-          </div>
+          {!isRoutinePattern(projForm.project_type) && (
+            <div className={pageStyles.fullSpan}>
+              <Textarea
+                label="Target"
+                value={projForm.target}
+                onChange={(e) => setProjForm((f) => ({ ...f, target: e.target.value }))}
+              />
+            </div>
+          )}
         </form>
       </Modal>
 
@@ -738,12 +830,14 @@ export default function SpacesPage() {
             value={taskForm.start_date}
             onChange={(e) => setTaskForm((f) => ({ ...f, start_date: e.target.value }))}
           />
-          <Input
-            label="Deadline"
-            type="date"
-            value={taskForm.deadline}
-            onChange={(e) => setTaskForm((f) => ({ ...f, deadline: e.target.value }))}
-          />
+          {!isRoutineProject && (
+            <Input
+              label="Deadline"
+              type="date"
+              value={taskForm.deadline}
+              onChange={(e) => setTaskForm((f) => ({ ...f, deadline: e.target.value }))}
+            />
+          )}
           <div className={pageStyles.fullSpan}>
             <Textarea
               label="Target"
@@ -753,6 +847,19 @@ export default function SpacesPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Langkah 2 (khusus project 🔁): pilih aktivitas dari template */}
+      {templateProject && (
+        <TemplateStepModal
+          project={templateProject}
+          unitId={templateProject.unit_id || undefined}
+          onClose={() => setTemplateProject(null)}
+          onCreated={() => {
+            loadData()
+            reloadTree?.()
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -212,7 +212,7 @@ export default function AppLayout() {
 
         <nav className={styles.railNav}>
           <NavLink
-            to="/spaces"
+            to="/dashboard"
             className={({ isActive }) =>
               [styles.railItem, isActive ? styles.railItemActive : ''].filter(Boolean).join(' ')
             }
@@ -232,16 +232,6 @@ export default function AppLayout() {
           </NavLink>
 
           <NavLink
-            to="/dashboard"
-            className={({ isActive }) =>
-              [styles.railItem, isActive ? styles.railItemActive : ''].filter(Boolean).join(' ')
-            }
-          >
-            <LayoutGrid size={18} />
-            <span>Dashboard</span>
-          </NavLink>
-
-          <NavLink
             to="/projects"
             className={({ isActive }) =>
               [styles.railItem, isActive ? styles.railItemActive : ''].filter(Boolean).join(' ')
@@ -249,6 +239,16 @@ export default function AppLayout() {
           >
             <FolderKanban size={18} />
             <span>Projects</span>
+          </NavLink>
+
+          <NavLink
+            to="/teams"
+            className={({ isActive }) =>
+              [styles.railItem, isActive ? styles.railItemActive : ''].filter(Boolean).join(' ')
+            }
+          >
+            <Users size={18} />
+            <span>Teams</span>
           </NavLink>
 
           <NavLink
@@ -260,6 +260,18 @@ export default function AppLayout() {
             <BarChart3 size={18} />
             <span>Reports</span>
           </NavLink>
+
+          {(roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT) && (
+            <NavLink
+              to="/approvals"
+              className={({ isActive }) =>
+                [styles.railItem, isActive ? styles.railItemActive : ''].filter(Boolean).join(' ')
+              }
+            >
+              <ClipboardCheck size={18} />
+              <span>Approval</span>
+            </NavLink>
+          )}
 
           <button
             type="button"
@@ -296,14 +308,9 @@ export default function AppLayout() {
             <LayoutTemplate size={15} /> Template Aktivitas
           </Link>
           {(roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT) && (
-            <>
-              <Link to="/approvals" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
-                <ClipboardCheck size={15} /> Approval & Review
-              </Link>
-              <Link to="/users" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
-                <Users size={15} /> {roleName === ROLES.ADMIN ? 'Manajemen User' : 'Anggota Unit'}
-              </Link>
-            </>
+            <Link to="/users" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
+              <Users size={15} /> {roleName === ROLES.ADMIN ? 'Manajemen User' : 'Anggota Unit'}
+            </Link>
           )}
           {roleName === ROLES.ADMIN && (
             <>
@@ -341,86 +348,6 @@ export default function AppLayout() {
           </div>
 
           <div className={styles.spacesBody}>
-            <div className={styles.quickLinks}>
-              <NavLink
-                to="/timesheet"
-                onClick={() => setMobileSpacesOpen(false)}
-                className={({ isActive }) =>
-                  [styles.quickLink, isActive ? styles.quickLinkActive : ''].filter(Boolean).join(' ')
-                }
-              >
-                <span className={styles.quickLinkLeft}>
-                  <Clock size={15} /> Timesheet
-                </span>
-              </NavLink>
-
-              <NavLink
-                to="/tasks"
-                onClick={() => setMobileSpacesOpen(false)}
-                className={({ isActive }) =>
-                  [styles.quickLink, isActive ? styles.quickLinkActive : ''].filter(Boolean).join(' ')
-                }
-              >
-                <span className={styles.quickLinkLeft}>
-                  <CheckSquare size={15} /> My Tasks
-                </span>
-                {summary?.totals?.revision_tasks > 0 && (
-                  <span
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 700,
-                      padding: '1px 6px',
-                      borderRadius: 999,
-                      backgroundColor: 'var(--color-warning-light)',
-                      color: '#b45309',
-                    }}
-                  >
-                    {summary.totals.revision_tasks} Revisi
-                  </span>
-                )}
-              </NavLink>
-
-              {(roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT) && (
-                <NavLink
-                  to="/approvals"
-                  onClick={() => setMobileSpacesOpen(false)}
-                  className={({ isActive }) =>
-                    [styles.quickLink, isActive ? styles.quickLinkActive : ''].filter(Boolean).join(' ')
-                  }
-                >
-                  <span className={styles.quickLinkLeft}>
-                    <ClipboardCheck size={15} /> Approval
-                  </span>
-                  {summary?.totals?.pending_approval_tasks > 0 && (
-                    <span
-                      style={{
-                        fontSize: 10,
-                        fontWeight: 700,
-                        padding: '1px 6px',
-                        borderRadius: 999,
-                        backgroundColor: 'var(--color-primary-tint)',
-                        color: 'var(--color-primary)',
-                      }}
-                    >
-                      {summary.totals.pending_approval_tasks}
-                    </span>
-                  )}
-                </NavLink>
-              )}
-
-              <NavLink
-                to="/reports"
-                onClick={() => setMobileSpacesOpen(false)}
-                className={({ isActive }) =>
-                  [styles.quickLink, isActive ? styles.quickLinkActive : ''].filter(Boolean).join(' ')
-                }
-              >
-                <span className={styles.quickLinkLeft}>
-                  <BarChart3 size={15} /> Reports
-                </span>
-              </NavLink>
-            </div>
-
             {/* Spaces Tree: Unit -> Project -> Task */}
             <div>
               <div className={styles.sectionHeader}>

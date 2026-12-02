@@ -7,7 +7,6 @@ import {
   PROJECT_STATUS,
   PROJECT_STATUS_META,
   WORK_MODE,
-  WORK_MODE_LABELS,
 } from '@/constants/statuses'
 import { formatDate } from '@/lib/format'
 import { projectService, unitService } from '@/services/api'
@@ -25,6 +24,15 @@ import {
   Textarea,
 } from '@/components/ui'
 import pageStyles from '@/styles/page.module.css'
+import TemplateStepModal from './TemplateStepModal'
+import { PatternCards, PatternSegmented } from './ProjectPattern'
+import {
+  PATTERN_META,
+  isRoutinePattern,
+  normalizePattern,
+  patternMeta,
+} from './patternMeta'
+import patternStyles from './ProjectPattern.module.css'
 
 const EMPTY_FORM = {
   unit_id: '',
@@ -64,6 +72,9 @@ export default function ProjectsPage() {
 
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
+
+  // Langkah 2 (khusus project 🔁 Rutin): pilih template aktivitas
+  const [templateProject, setTemplateProject] = useState(null)
 
   useEffect(() => {
     if (roleName === ROLES.ADMIN) {
@@ -111,7 +122,7 @@ export default function ProjectsPage() {
       name: p.name || '',
       code: p.code || '',
       description: p.description || '',
-      project_type: p.project_type || WORK_MODE.PROJECT,
+      project_type: normalizePattern(p.project_type),
       target: p.target || '',
       start_date: p.start_date ? String(p.start_date).slice(0, 10) : '',
       deadline: p.deadline ? String(p.deadline).slice(0, 10) : '',
@@ -122,16 +133,18 @@ export default function ProjectsPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    const pattern = normalizePattern(form.project_type)
     setSaving(true)
     try {
       const payload = {
         name: form.name.trim(),
         code: form.code.trim() || null,
         description: form.description.trim() || null,
-        project_type: form.project_type,
-        target: form.target.trim() || null,
+        project_type: pattern,
+        // Project 🔁 Rutin: tanpa deadline & target akhir
+        target: pattern === WORK_MODE.ROUTINE ? null : form.target.trim() || null,
         start_date: form.start_date || null,
-        deadline: form.deadline || null,
+        deadline: pattern === WORK_MODE.ROUTINE ? null : form.deadline || null,
         status: form.status,
       }
       if (!editing && roleName === ROLES.ADMIN && form.unit_id) {
@@ -140,11 +153,20 @@ export default function ProjectsPage() {
       if (editing) {
         await projectService.update(editing.id, payload)
         toast.success('Project berhasil diperbarui')
+        setModalOpen(false)
       } else {
-        await projectService.create(payload)
+        const created = await projectService.create(payload)
         toast.success('Project baru berhasil dibuat')
+        setModalOpen(false)
+        if (pattern === WORK_MODE.ROUTINE && created?.id) {
+          // Lanjut ke Langkah 2: pilih aktivitas rutin dari template
+          setTemplateProject({
+            id: created.id,
+            name: created.name || payload.name,
+            unit_id: created.unit_id || payload.unit_id || null,
+          })
+        }
       }
-      setModalOpen(false)
       loadProjects()
     } catch (err) {
       toast.error(err.userMessage)
@@ -206,18 +228,21 @@ export default function ProjectsPage() {
             ))}
           </Select>
         )}
-        <Select
-          label="Tipe Kerja"
-          value={filters.project_type}
-          onChange={(e) => setFilters((f) => ({ ...f, project_type: e.target.value, page: 1 }))}
-        >
-          <option value="">Semua Tipe</option>
-          {Object.entries(WORK_MODE_LABELS).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </Select>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span
+            style={{
+              fontSize: 'var(--font-size-xs)',
+              fontWeight: 600,
+              color: 'var(--color-text-secondary)',
+            }}
+          >
+            Pola Kerja
+          </span>
+          <PatternSegmented
+            value={filters.project_type}
+            onChange={(v) => setFilters((f) => ({ ...f, project_type: v, page: 1 }))}
+          />
+        </div>
         <Select
           label="Status"
           value={filters.status}
@@ -238,8 +263,16 @@ export default function ProjectsPage() {
         <LoadingSpinner label="Memuat daftar project..." />
       ) : projects.length === 0 ? (
         <EmptyState
-          title="Belum ada project"
-          description="Belum ada project yang sesuai filter."
+          title={
+            filters.project_type
+              ? `Belum ada project pola ${patternMeta(filters.project_type).shortLabel.toLowerCase()}`
+              : 'Belum ada project'
+          }
+          description={
+            isRoutinePattern(filters.project_type)
+              ? 'Belum ada kegiatan rutin. Buat project rutin lalu isi dengan aktivitas dari template.'
+              : 'Belum ada project yang sesuai filter.'
+          }
           action={
             canManage && (
               <Button onClick={openCreate}>
@@ -251,51 +284,70 @@ export default function ProjectsPage() {
       ) : (
         <>
           <div className={pageStyles.grid3}>
-            {projects.map((p) => (
-              <Card key={p.id}>
-                <div className={pageStyles.stack}>
-                  <div className={pageStyles.rowBetween}>
-                    <StatusBadge status={p.status} type="project" />
-                    <Badge tone="primary" soft>
-                      {WORK_MODE_LABELS[p.project_type] || p.project_type}
-                    </Badge>
-                  </div>
+            {projects.map((p) => {
+              const meta = patternMeta(p.project_type)
+              const isRoutine = isRoutinePattern(p.project_type)
+              return (
+                <Card key={p.id}>
+                  <div className={pageStyles.stack}>
+                    <div className={pageStyles.rowBetween}>
+                      <StatusBadge status={p.status} type="project" />
+                      <Badge tone={isRoutine ? 'info' : 'primary'} soft>
+                        {meta.icon} {meta.shortLabel}
+                      </Badge>
+                    </div>
 
-                  <div>
-                    <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600 }}>
-                      {p.name}
-                    </h3>
-                    <span className={pageStyles.muted}>
-                      {p.code ? `${p.code} · ` : ''}
-                      {p.unit?.nama_unit || '-'}
-                    </span>
-                  </div>
+                    <div>
+                      <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600 }}>
+                        {p.name}
+                      </h3>
+                      <span className={pageStyles.muted}>
+                        {p.code ? `${p.code} · ` : ''}
+                        {p.unit?.nama_unit || '-'}
+                      </span>
+                    </div>
 
-                  {p.description && (
-                    <p
-                      style={{
-                        fontSize: 'var(--font-size-sm)',
-                        color: 'var(--color-text-secondary)',
-                      }}
-                    >
-                      {p.description}
-                    </p>
-                  )}
+                    {p.description && (
+                      <p
+                        style={{
+                          fontSize: 'var(--font-size-sm)',
+                          color: 'var(--color-text-secondary)',
+                        }}
+                      >
+                        {p.description}
+                      </p>
+                    )}
 
-                  <div className={pageStyles.rowBetween}>
-                    <span className={pageStyles.muted}>
-                      Deadline: {formatDate(p.deadline)}
-                    </span>
-                    <span className={pageStyles.muted}>
-                      Task: <strong>{p.stats?.total_tasks ?? 0}</strong>
-                      {p.stats?.overdue_tasks > 0 && (
-                        <span style={{ color: 'var(--color-error)' }}>
-                          {' '}
-                          ({p.stats.overdue_tasks} terlambat)
-                        </span>
+                    <div className={pageStyles.rowBetween}>
+                      {isRoutine ? (
+                        <>
+                          <span className={pageStyles.muted}>
+                            <strong>{p.stats?.total_tasks ?? 0}</strong> aktivitas
+                            {typeof p.stats?.by_status?.APPROVED === 'number' && (
+                              <> · {p.stats.by_status.APPROVED} selesai</>
+                            )}
+                          </span>
+                          <span className={pageStyles.muted}>
+                            {PATTERN_META.ROUTINE.icon} Tanpa deadline
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className={pageStyles.muted}>
+                            Deadline: {formatDate(p.deadline)}
+                          </span>
+                          <span className={pageStyles.muted}>
+                            Task: <strong>{p.stats?.total_tasks ?? 0}</strong>
+                            {p.stats?.overdue_tasks > 0 && (
+                              <span style={{ color: 'var(--color-error)' }}>
+                                {' '}
+                                ({p.stats.overdue_tasks} terlambat)
+                              </span>
+                            )}
+                          </span>
+                        </>
                       )}
-                    </span>
-                  </div>
+                    </div>
 
                   <div
                     className={pageStyles.rowBetween}
@@ -333,7 +385,8 @@ export default function ProjectsPage() {
                   </div>
                 </div>
               </Card>
-            ))}
+              )
+            })}
           </div>
           <Pagination
             meta={meta}
@@ -359,6 +412,46 @@ export default function ProjectsPage() {
         }
       >
         <form id="project-form" onSubmit={handleSubmit} className={pageStyles.formGrid}>
+          {!editing && (
+            <div className={pageStyles.fullSpan}>
+              <span
+                style={{
+                  display: 'block',
+                  marginBottom: 8,
+                  fontSize: 'var(--font-size-xs)',
+                  fontWeight: 600,
+                  color: 'var(--color-text-secondary)',
+                }}
+              >
+                Pola kerja project ini seperti apa? *
+              </span>
+              <PatternCards
+                value={form.project_type}
+                onChange={(v) => setForm((f) => ({ ...f, project_type: v }))}
+              />
+            </div>
+          )}
+          {editing && (
+            <div className={pageStyles.fullSpan}>
+              <span
+                style={{
+                  display: 'block',
+                  marginBottom: 6,
+                  fontSize: 'var(--font-size-xs)',
+                  fontWeight: 600,
+                  color: 'var(--color-text-secondary)',
+                }}
+              >
+                Pola Kerja
+              </span>
+              <Badge tone={isRoutinePattern(form.project_type) ? 'info' : 'primary'} soft>
+                {patternMeta(form.project_type).icon} {patternMeta(form.project_type).name}
+              </Badge>
+              <p className={patternStyles.patternHint} style={{ marginTop: 6 }}>
+                Pola kerja tidak dapat diubah setelah project dibuat.
+              </p>
+            </div>
+          )}
           {!editing && roleName === ROLES.ADMIN && (
             <Select
               label="Unit Kerja"
@@ -386,17 +479,39 @@ export default function ProjectsPage() {
             value={form.code}
             onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
           />
-          <Select
-            label="Tipe Kerja"
-            value={form.project_type}
-            onChange={(e) => setForm((f) => ({ ...f, project_type: e.target.value }))}
-          >
-            {Object.entries(WORK_MODE_LABELS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </Select>
+          <Input
+            label={
+              isRoutinePattern(form.project_type) ? 'Mulai Berlaku (awal periode)' : 'Tanggal Mulai'
+            }
+            type="date"
+            value={form.start_date}
+            onChange={(e) => setForm((f) => ({ ...f, start_date: e.target.value }))}
+          />
+          {isRoutinePattern(form.project_type) ? (
+            <div>
+              <span
+                style={{
+                  display: 'block',
+                  marginBottom: 6,
+                  fontSize: 'var(--font-size-xs)',
+                  fontWeight: 600,
+                  color: 'var(--color-text-secondary)',
+                }}
+              >
+                Deadline
+              </span>
+              <p className={patternStyles.patternHint}>
+                🔁 Tanpa deadline — kegiatan rutin berjalan terus-menerus.
+              </p>
+            </div>
+          ) : (
+            <Input
+              label="Deadline"
+              type="date"
+              value={form.deadline}
+              onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))}
+            />
+          )}
           <Select
             label="Status"
             value={form.status}
@@ -408,25 +523,15 @@ export default function ProjectsPage() {
               </option>
             ))}
           </Select>
-          <Input
-            label="Tanggal Mulai"
-            type="date"
-            value={form.start_date}
-            onChange={(e) => setForm((f) => ({ ...f, start_date: e.target.value }))}
-          />
-          <Input
-            label="Deadline"
-            type="date"
-            value={form.deadline}
-            onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))}
-          />
-          <div className={pageStyles.fullSpan}>
-            <Textarea
-              label="Target Project"
-              value={form.target}
-              onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))}
-            />
-          </div>
+          {!isRoutinePattern(form.project_type) && (
+            <div className={pageStyles.fullSpan}>
+              <Textarea
+                label="Target Project"
+                value={form.target}
+                onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))}
+              />
+            </div>
+          )}
           <div className={pageStyles.fullSpan}>
             <Textarea
               label="Deskripsi"
@@ -436,6 +541,15 @@ export default function ProjectsPage() {
           </div>
         </form>
       </Modal>
+
+      {templateProject && (
+        <TemplateStepModal
+          project={templateProject}
+          unitId={templateProject.unit_id}
+          onClose={() => setTemplateProject(null)}
+          onCreated={() => loadProjects()}
+        />
+      )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

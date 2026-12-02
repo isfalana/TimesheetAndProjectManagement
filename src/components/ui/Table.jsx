@@ -23,11 +23,23 @@ export function Table({ columns, data, rowKey = 'id', onRowClick }) {
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
                 style={onRowClick ? { cursor: 'pointer' } : undefined}
               >
-                {columns.map((col) => (
-                  <td key={col.key}>
-                    {col.render ? col.render(row) : row[col.key] ?? '-'}
-                  </td>
-                ))}
+                {columns.map((col) => {
+                  // Dukungan sel bergabung (rowspan) untuk pengelompokan, mis. Project.
+                  if (col.groupStart) {
+                    const info = col.groupStart(row, idx, data)
+                    if (!info.isStart) return null
+                    return (
+                      <td key={col.key} rowSpan={info.rowSpan}>
+                        {col.render ? col.render(row) : row[col.key] ?? '-'}
+                      </td>
+                    )
+                  }
+                  return (
+                    <td key={col.key}>
+                      {col.render ? col.render(row) : row[col.key] ?? '-'}
+                    </td>
+                  )
+                })}
               </tr>
             )
           })}
