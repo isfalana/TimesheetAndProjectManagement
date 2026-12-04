@@ -157,8 +157,8 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
     >
       <div style={{ marginBottom: 'var(--space-3)' }}>
         <p className={styles.patternHint} style={{ marginBottom: 6 }}>
-          Project rutin <strong>{project?.name}</strong> sudah dibuat. Centang aktivitas berulang
-          yang ingin langsung dibuatkan task-nya:
+          Project rutin <strong>{project?.name}</strong> sudah dibuat. Centang aktivitas rutin yang
+          ingin dijadikan task tetap (dibuat sekali, bukan diulang otomatis tiap hari):
         </p>
       </div>
 
@@ -249,7 +249,9 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
             <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>
               Satu task rutin dibuat per aktivitas (status Draft, mode Rutin, target & estimasi
-              mengikuti template). Anda bisa melewati langkah ini dan menambahkan aktivitas nanti.
+              mengikuti template). Task ini bersifat tetap — pencatatan harian dilakukan lewat
+              worklog, bukan membuat task baru setiap hari. Anda bisa melewati langkah ini dan
+              menambahkan aktivitas nanti.
             </span>
           </div>
         </>

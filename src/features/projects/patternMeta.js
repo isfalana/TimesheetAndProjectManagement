@@ -16,7 +16,7 @@ export const PATTERN_META = {
     icon: '🔁',
     name: 'KEGIATAN RUTIN',
     shortLabel: 'Rutin',
-    description: 'Berulang tiap hari/minggu, tanpa tenggat akhir',
+    description: 'Aktivitas tetap, dicatat lewat worklog tiap hari',
     example: 'Contoh: cek backup, verifikasi berkas, piket',
   },
 }

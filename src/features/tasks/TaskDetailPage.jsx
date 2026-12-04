@@ -3,9 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   Check,
+  Clock,
   Download,
   MessageSquarePlus,
   Paperclip,
+  Pencil,
   Plus,
   Send,
   Trash2,
@@ -15,17 +17,22 @@ import { ROLES } from '@/constants/roles'
 import {
   ALLOWED_TASK_TRANSITIONS,
   COMMENT_TYPE_META,
+  PRIORITY,
+  PRIORITY_META,
   TASK_STATUS,
   TASK_STATUS_META,
+  WORK_MODE,
   WORK_MODE_LABELS,
 } from '@/constants/statuses'
 import {
   formatDate,
   formatDateTime,
   formatMinutes,
+  formatTimerHMS,
   getTodayDateInput,
 } from '@/lib/format'
-import { taskService, worklogService } from '@/services/api'
+import { useTimer } from '@/app/providers/timerContext'
+import { taskService, userService, worklogService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
 import {
   Badge,
@@ -41,10 +48,24 @@ import {
 } from '@/components/ui'
 import pageStyles from '@/styles/page.module.css'
 
+const EMPTY_EDIT_FORM = {
+  title: '',
+  description: '',
+  target: '',
+  work_mode: WORK_MODE.PROJECT,
+  priority: PRIORITY.MEDIUM,
+  estimated_minutes: 60,
+  start_date: '',
+  deadline: '',
+  reminder_note: '',
+  assignee_id: '',
+}
+
 export default function TaskDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { roleName } = useAuth()
+  const { user, roleName } = useAuth()
+  const { timer, elapsedSeconds } = useTimer()
   const toast = useToast()
 
   const [task, setTask] = useState(null)
@@ -75,6 +96,7 @@ export default function TaskDetailPage() {
 
   // Attachment
   const [uploading, setUploading] = useState(false)
+  const [uploadingWorklogId, setUploadingWorklogId] = useState(null)
 
   // Status Transition Modal
   const [statusModal, setStatusModal] = useState({ open: false, targetStatus: '' })
@@ -82,6 +104,13 @@ export default function TaskDetailPage() {
   const [statusProgress, setStatusProgress] = useState(0)
   const [resultSummary, setResultSummary] = useState('')
   const [changingStatus, setChangingStatus] = useState(false)
+
+  // Edit Task
+  const [editOpen, setEditOpen] = useState(false)
+  const [editForm, setEditForm] = useState(EMPTY_EDIT_FORM)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [unitMembers, setUnitMembers] = useState([])
+  const [loadingMembers, setLoadingMembers] = useState(false)
 
   // Delete Task
   const [deleteConfirm, setDeleteConfirm] = useState(false)
@@ -113,6 +142,35 @@ export default function TaskDetailPage() {
 
   const isLockedForStaff =
     roleName === ROLES.STAFF && task?.status === TASK_STATUS.APPROVED
+
+  // Aturan edit mengikuti izin backend (assertTaskAccess):
+  // - ADMIN: bebas
+  // - KEPALA_UNIT: hanya task di unit sendiri
+  // - STAFF: hanya task miliknya di unit sendiri dan belum APPROVED
+  const canEditTask = (() => {
+    if (!task || !user) return false
+    if (roleName === ROLES.ADMIN) return true
+    if (roleName === ROLES.KEPALA_UNIT) return task.unit_id === user.id_unit
+    if (roleName === ROLES.STAFF) {
+      const isOwner =
+        task.assignee_id === user.id_nik || task.created_by === user.id_nik
+      return (
+        task.unit_id === user.id_unit &&
+        isOwner &&
+        task.status !== TASK_STATUS.APPROVED
+      )
+    }
+    return false
+  })()
+
+  // Pastikan PIC saat ini tetap muncul walau bukan anggota unit (mis. ADMIN).
+  const assigneeOptions = (() => {
+    const list = [...unitMembers]
+    if (task?.assignee && !list.some((m) => m.id_nik === task.assignee.id_nik)) {
+      list.unshift(task.assignee)
+    }
+    return list
+  })()
 
   const availableTransitions = (ALLOWED_TASK_TRANSITIONS[task?.status] || []).filter(
     (nextStatus) => {
@@ -157,6 +215,85 @@ export default function TaskDetailPage() {
       toast.error(err.userMessage)
     } finally {
       setChangingStatus(false)
+    }
+  }
+
+  const openEditTask = async () => {
+    if (!task) {
+      return
+    }
+    setEditForm({
+      title: task.title || '',
+      description: task.description || '',
+      target: task.target || '',
+      work_mode: task.work_mode || WORK_MODE.PROJECT,
+      priority: task.priority || PRIORITY.MEDIUM,
+      estimated_minutes: task.estimated_minutes ?? '',
+      start_date: task.start_date ? String(task.start_date).slice(0, 10) : '',
+      deadline: task.deadline ? String(task.deadline).slice(0, 10) : '',
+      reminder_note: task.reminder_note || '',
+      assignee_id: task.assignee_id || '',
+    })
+    setEditOpen(true)
+
+    if (roleName !== ROLES.STAFF) {
+      setLoadingMembers(true)
+      try {
+        const { items } = await userService.list({
+          unit_id: task.unit_id,
+          limit: 100,
+        })
+        setUnitMembers(items.filter((m) => m.is_active !== false))
+      } catch (err) {
+        toast.error(err.userMessage || 'Gagal memuat daftar anggota unit')
+        setUnitMembers([])
+      } finally {
+        setLoadingMembers(false)
+      }
+    }
+  }
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault()
+    if (!editForm.title.trim()) {
+      toast.error('Judul task wajib diisi')
+      return
+    }
+    if (
+      editForm.start_date &&
+      editForm.deadline &&
+      editForm.deadline < editForm.start_date
+    ) {
+      toast.error('Deadline tidak boleh lebih awal dari tanggal mulai')
+      return
+    }
+
+    const payload = {
+      title: editForm.title.trim(),
+      description: editForm.description.trim() || null,
+      target: editForm.target.trim() || null,
+      work_mode: editForm.work_mode,
+      priority: editForm.priority,
+      estimated_minutes:
+        editForm.estimated_minutes === '' ? null : Number(editForm.estimated_minutes),
+      start_date: editForm.start_date || null,
+      deadline: editForm.deadline || null,
+      reminder_note: editForm.reminder_note.trim() || null,
+    }
+    if (roleName !== ROLES.STAFF) {
+      payload.assignee_id = editForm.assignee_id || null
+    }
+
+    setSavingEdit(true)
+    try {
+      await taskService.update(task.id, payload)
+      toast.success('Task berhasil diperbarui')
+      setEditOpen(false)
+      loadTask()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal memperbarui task')
+    } finally {
+      setSavingEdit(false)
     }
   }
 
@@ -269,6 +406,28 @@ export default function TaskDetailPage() {
     }
   }
 
+  const handleUploadWorklogFile = async (e, worklogId) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Ukuran lampiran maksimal 5 MB')
+      e.target.value = ''
+      return
+    }
+
+    setUploadingWorklogId(worklogId)
+    try {
+      await taskService.uploadAttachment(task.id, file, worklogId)
+      toast.success('Bukti worklog berhasil diunggah')
+      loadTask()
+    } catch (err) {
+      toast.error(err.userMessage)
+    } finally {
+      setUploadingWorklogId(null)
+      e.target.value = ''
+    }
+  }
+
   const handleDeleteTask = async () => {
     setDeleting(true)
     try {
@@ -282,11 +441,30 @@ export default function TaskDetailPage() {
     }
   }
 
+  const handleStartTimer = () => {
+    if (task.status === TASK_STATUS.APPROVED) {
+      toast.error('Task yang sudah disetujui tidak dapat ditimer')
+      return
+    }
+    if (timer) {
+      if (timer.taskId !== task.id) {
+        toast.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan dulu di Timesheet.`)
+      } else {
+        navigate('/timesheet')
+      }
+      return
+    }
+    navigate('/timesheet', { state: { startTimerTaskId: task.id } })
+  }
+
   if (loading) return <LoadingSpinner label="Memuat detail task..." />
   if (error) return <AlertBanner message={error} onRetry={loadTask} />
   if (!task) return null
 
   const actualMins = task.actual_minutes ?? task.actual_duration_minutes ?? 0
+  const hasSubtasks = (task.subtasks || []).length > 0
+  const completedSubtasks = (task.subtasks || []).filter((sub) => sub.is_completed).length
+  const taskAttachments = (task.attachments || []).filter((attachment) => !attachment.worklog_id)
 
   return (
     <div className={pageStyles.page}>
@@ -318,6 +496,16 @@ export default function TaskDetailPage() {
         </div>
 
         <div className={pageStyles.headerActions}>
+          {task.status !== TASK_STATUS.APPROVED && (
+            <Button size="sm" variant="secondary" onClick={handleStartTimer}>
+              <Clock size={15} /> {timer?.taskId === task.id ? 'Lihat Timer' : 'Mulai Timer'}
+            </Button>
+          )}
+          {canEditTask && (
+            <Button size="sm" variant="secondary" onClick={openEditTask}>
+              <Pencil size={15} /> Edit Task
+            </Button>
+          )}
           {availableTransitions.map((nextStatus) => {
             const meta = TASK_STATUS_META[nextStatus]
             const variant =
@@ -349,6 +537,18 @@ export default function TaskDetailPage() {
           )}
         </div>
       </div>
+
+      {timer?.taskId === task.id && (
+        <div className={pageStyles.itemCard} style={{ marginBottom: 'var(--space-4)' }}>
+          <strong>{timer.paused ? 'Timer dijeda' : 'Timer berjalan'}</strong>
+          <span className={pageStyles.muted} style={{ marginLeft: 10 }}>
+            {formatTimerHMS(elapsedSeconds)} · timer tetap berjalan saat Anda memperbarui subtask.
+          </span>
+          <Link to="/timesheet" style={{ marginLeft: 10, fontWeight: 600 }}>
+            Buka Timesheet untuk menyimpan worklog
+          </Link>
+        </div>
+      )}
 
       {task.status === TASK_STATUS.REVISION && (
         <AlertBanner
@@ -412,7 +612,11 @@ export default function TaskDetailPage() {
           {/* Subtasks / Tindak Lanjut Checklist (matching MockUp strikethrough behavior) */}
           <Card
             title="Daftar Subtask / Tindak Lanjut"
-            subtitle="Centang item yang telah selesai dikerjakan"
+            subtitle={
+              hasSubtasks
+                ? `${completedSubtasks} dari ${task.subtasks.length} selesai · progres task dihitung otomatis`
+                : 'Opsional: tambahkan langkah kerja, lalu centang saat selesai'
+            }
           >
             <div className={pageStyles.stack}>
               {(!task.subtasks || task.subtasks.length === 0) ? (
@@ -517,6 +721,8 @@ export default function TaskDetailPage() {
                   min={0}
                   max={100}
                   value={worklogForm.progress_percent}
+                  disabled={hasSubtasks}
+                  hint={hasSubtasks ? 'Dihitung otomatis dari subtask yang selesai' : undefined}
                   onChange={(e) =>
                     setWorklogForm((f) => ({ ...f, progress_percent: e.target.value }))
                   }
@@ -595,6 +801,50 @@ export default function TaskDetailPage() {
                       </div>
                     </div>
                     <p>{w.description}</p>
+                    {(task.attachments || [])
+                      .filter((attachment) => attachment.worklog_id === w.id)
+                      .map((attachment) => (
+                        <div key={attachment.id} className={pageStyles.rowBetween}>
+                          <span className={pageStyles.muted}>{attachment.original_name}</span>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              taskService.downloadAttachment(
+                                task.id,
+                                attachment.id,
+                                attachment.original_name,
+                              )
+                            }
+                            aria-label={`Unduh ${attachment.original_name}`}
+                          >
+                            <Download size={14} />
+                          </Button>
+                        </div>
+                      ))}
+                    {!isLockedForStaff && (
+                      <label
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          cursor: uploadingWorklogId ? 'not-allowed' : 'pointer',
+                          fontSize: 'var(--font-size-xs)',
+                          fontWeight: 600,
+                          color: 'var(--color-primary)',
+                        }}
+                      >
+                        <Paperclip size={13} />
+                        {uploadingWorklogId === w.id ? 'Mengunggah...' : 'Lampirkan Bukti'}
+                        <input
+                          type="file"
+                          hidden
+                          accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.csv,.docx,.xlsx"
+                          disabled={Boolean(uploadingWorklogId)}
+                          onChange={(e) => handleUploadWorklogFile(e, w.id)}
+                        />
+                      </label>
+                    )}
                     {w.obstacles && (
                       <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-error)' }}>
                         Kendala: {w.obstacles}
@@ -616,7 +866,7 @@ export default function TaskDetailPage() {
         {/* Right Column: Attachments, Comments & Notes, Progress History */}
         <div className={pageStyles.stack}>
           <Card
-            title="Bukti & Lampiran"
+            title="Lampiran Task"
             actions={
               !isLockedForStaff && (
                 <label
@@ -642,11 +892,11 @@ export default function TaskDetailPage() {
               )
             }
           >
-            {!task.attachments || task.attachments.length === 0 ? (
+            {taskAttachments.length === 0 ? (
               <p className={pageStyles.muted}>Belum ada lampiran bukti.</p>
             ) : (
               <div className={pageStyles.stack}>
-                {task.attachments.map((att) => (
+                {taskAttachments.map((att) => (
                   <div
                     key={att.id}
                     className={pageStyles.rowBetween}
@@ -772,6 +1022,148 @@ export default function TaskDetailPage() {
       </div>
 
       <Modal
+        open={editOpen}
+        onClose={() => {
+          if (!savingEdit) setEditOpen(false)
+        }}
+        title="Edit Task"
+        size="lg"
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              onClick={() => setEditOpen(false)}
+              disabled={savingEdit}
+            >
+              Batal
+            </Button>
+            <Button type="submit" form="edit-task-form" loading={savingEdit}>
+              Simpan Perubahan
+            </Button>
+          </>
+        }
+      >
+        <form id="edit-task-form" onSubmit={handleSaveEdit} className={pageStyles.formGrid}>
+          <div className={pageStyles.fullSpan}>
+            <Input
+              label="Judul Task"
+              value={editForm.title}
+              onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
+              minLength={2}
+              maxLength={200}
+              required
+            />
+          </div>
+
+          <div className={pageStyles.fullSpan}>
+            <Textarea
+              label="Deskripsi"
+              rows={3}
+              maxLength={4000}
+              value={editForm.description}
+              onChange={(e) =>
+                setEditForm((f) => ({ ...f, description: e.target.value }))
+              }
+            />
+          </div>
+
+          <div className={pageStyles.fullSpan}>
+            <Textarea
+              label="Target / Hasil yang Diharapkan"
+              rows={2}
+              maxLength={2000}
+              value={editForm.target}
+              onChange={(e) => setEditForm((f) => ({ ...f, target: e.target.value }))}
+            />
+          </div>
+
+          {roleName !== ROLES.STAFF && (
+            <Select
+              label="Penanggung Jawab (PIC)"
+              value={editForm.assignee_id}
+              disabled={loadingMembers}
+              onChange={(e) =>
+                setEditForm((f) => ({ ...f, assignee_id: e.target.value }))
+              }
+              hint={loadingMembers ? 'Memuat anggota unit...' : 'Kosongkan jika belum ditugaskan'}
+            >
+              <option value="">Belum ditugaskan</option>
+              {assigneeOptions.map((m) => (
+                <option key={m.id_nik} value={m.id_nik}>
+                  {m.nama_karyawan} ({m.id_nik})
+                </option>
+              ))}
+            </Select>
+          )}
+
+          <Select
+            label="Mode Kerja"
+            value={editForm.work_mode}
+            onChange={(e) => setEditForm((f) => ({ ...f, work_mode: e.target.value }))}
+          >
+            {Object.entries(WORK_MODE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+
+          <Select
+            label="Prioritas"
+            value={editForm.priority}
+            onChange={(e) => setEditForm((f) => ({ ...f, priority: e.target.value }))}
+          >
+            {Object.entries(PRIORITY_META).map(([value, meta]) => (
+              <option key={value} value={value}>
+                {meta.label}
+              </option>
+            ))}
+          </Select>
+
+          <Input
+            label="Estimasi (menit)"
+            type="number"
+            min={0}
+            max={100000}
+            value={editForm.estimated_minutes}
+            onChange={(e) =>
+              setEditForm((f) => ({ ...f, estimated_minutes: e.target.value }))
+            }
+          />
+
+          <Input
+            label="Tanggal Mulai"
+            type="date"
+            value={editForm.start_date}
+            onChange={(e) =>
+              setEditForm((f) => ({ ...f, start_date: e.target.value }))
+            }
+          />
+
+          <Input
+            label="Deadline"
+            type="date"
+            value={editForm.deadline}
+            min={editForm.start_date || undefined}
+            onChange={(e) => setEditForm((f) => ({ ...f, deadline: e.target.value }))}
+            hint="Tidak boleh lebih awal dari tanggal mulai"
+          />
+
+          <div className={pageStyles.fullSpan}>
+            <Textarea
+              label="Catatan Pengingat"
+              rows={2}
+              maxLength={1000}
+              value={editForm.reminder_note}
+              onChange={(e) =>
+                setEditForm((f) => ({ ...f, reminder_note: e.target.value }))
+              }
+            />
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
         open={statusModal.open}
         onClose={() => setStatusModal({ open: false, targetStatus: '' })}
         title={`Ubah Status ke ${TASK_STATUS_META[statusModal.targetStatus]?.label || statusModal.targetStatus}`}
@@ -796,6 +1188,8 @@ export default function TaskDetailPage() {
             min={0}
             max={100}
             value={statusProgress}
+            disabled={hasSubtasks}
+            hint={hasSubtasks ? 'Dihitung otomatis dari subtask yang selesai' : undefined}
             onChange={(e) => setStatusProgress(e.target.value)}
           />
           <Textarea

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Plus, Search } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLES } from '@/constants/roles'
+import { isRoutinePattern } from '@/features/projects/patternMeta'
 import {
   PRIORITY,
   PRIORITY_META,
@@ -408,6 +409,11 @@ export default function TasksPage() {
                 assignee_id: '',
               }))
             }}
+            hint={
+              selectedProject && isRoutinePattern(selectedProject.project_type)
+                ? 'Project rutin: task ini bersifat tetap dan dicatat lewat worklog harian, bukan dibuat ulang tiap hari.'
+                : undefined
+            }
             required
           >
             <option value="">Pilih Project</option>

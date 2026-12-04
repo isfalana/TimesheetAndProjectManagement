@@ -16,8 +16,11 @@ import ApprovalsPage from '@/features/approvals/ApprovalsPage'
 import TemplatesPage from '@/features/templates/TemplatesPage'
 import ReportsPage from '@/features/reports/ReportsPage'
 import TeamsPage from '@/features/teams/TeamsPage'
+import MasterDataPage from '@/features/admin/MasterDataPage'
+import WorkspacesPage from '@/features/admin/WorkspacesPage'
 import UnitsPage from '@/features/admin/UnitsPage'
 import UsersPage from '@/features/admin/UsersPage'
+import RolesPage from '@/features/admin/RolesPage'
 import SettingsPage from '@/features/admin/SettingsPage'
 import ProfilePage from '@/features/profile/ProfilePage'
 
@@ -53,7 +56,10 @@ export default function App() {
                   </Route>
 
                   <Route element={<RoleRoute allowedRoles={[ROLES.ADMIN]} />}>
+                    <Route path="/master" element={<MasterDataPage />} />
+                    <Route path="/workspaces" element={<WorkspacesPage />} />
                     <Route path="/units" element={<UnitsPage />} />
+                    <Route path="/roles" element={<RolesPage />} />
                     <Route path="/settings" element={<SettingsPage />} />
                   </Route>
                 </Route>

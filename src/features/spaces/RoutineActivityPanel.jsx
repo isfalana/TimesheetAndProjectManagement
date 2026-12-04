@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Circle, Clock, PencilLine } from 'lucide-react'
+import { CheckCircle2, Circle, Clock, Info, PencilLine } from 'lucide-react'
 import { getTodayDateInput, formatMinutes } from '@/lib/format'
 import { worklogService } from '@/services/api'
 import { AlertBanner, EmptyState } from '@/components/feedback'
@@ -127,6 +127,15 @@ export default function RoutineActivityPanel({ project, tasks, emptyAction }) {
             ✅ Semua aktivitas sudah dicatat hari ini
           </Badge>
         )}
+      </div>
+
+      <div className={styles.activityInfo}>
+        <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+        <span>
+          Aktivitas di bawah ini <strong>tetap</strong> dan tidak di-reset setiap hari. Setiap hari
+          cukup catat <strong>worklog</strong> pada task yang sama — Anda tidak perlu membuat task
+          baru. Task hanya hilang jika memang dihapus.
+        </span>
       </div>
 
       <div className={styles.activityList}>

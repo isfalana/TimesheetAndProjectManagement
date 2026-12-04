@@ -225,11 +225,11 @@ export default function UsersPage() {
       <div className={pageStyles.pageHeader}>
         <div>
           <h1 className={pageStyles.pageTitle}>
-            {isAdmin ? 'Manajemen Pengguna' : 'Daftar Anggota Unit'}
+            {isAdmin ? 'Master User' : 'Daftar Anggota Unit'}
           </h1>
           <p className={pageStyles.pageSubtitle}>
             {isAdmin
-              ? 'Kelola akun Admin, Kepala Unit, Staff, penempatan unit, serta reset kata sandi.'
+              ? 'Buat dan kelola akun pengguna: penempatan unit, role, status aktif, serta reset kata sandi.'
               : 'Daftar anggota yang berada dalam unit kerja Anda.'}
           </p>
         </div>

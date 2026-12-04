@@ -1,5 +1,5 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Calendar,
   CheckCircle2,
@@ -72,6 +72,9 @@ const STATUS_GROUP_ORDER = [
 export default function TimesheetWorkspacePage() {
   const { roleName } = useAuth()
   const { timer, elapsedSeconds, startTimer, togglePause, stopTimer } = useTimer()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const processedTimerRequest = useRef(null)
   const toast = useToast()
   const canReview = roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT
 
@@ -160,6 +163,61 @@ export default function TimesheetWorkspacePage() {
     const id = setTimeout(loadData, 0)
     return () => clearTimeout(id)
   }, [loadData])
+
+  useEffect(() => {
+    const requestedTaskId = location.state?.startTimerTaskId
+    if (!requestedTaskId || loading) return
+    if (processedTimerRequest.current === location.key) return
+    processedTimerRequest.current = location.key
+
+    const clearRequest = () => {
+      navigate(location.pathname, { replace: true, state: null })
+    }
+
+    if (error) {
+      toast.error(error)
+      clearRequest()
+      return
+    }
+
+    const task = tasks.find((item) => item.id === requestedTaskId)
+    if (!task) {
+      toast.error('Task tidak ditemukan untuk memulai timer')
+      clearRequest()
+      return
+    }
+
+    if (task.status === TASK_STATUS.APPROVED) {
+      toast.error('Task yang sudah disetujui tidak dapat ditimer')
+      clearRequest()
+      return
+    }
+
+    if (timer) {
+      if (timer.taskId === task.id) {
+        toast.info(`Timer masih berjalan: ${task.title}`)
+      } else {
+        toast.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan dulu sebelum memulai task lain.`)
+      }
+      clearRequest()
+      return
+    }
+
+    startTimer(task)
+    toast.info(`Timer dimulai: ${task.title}`)
+    clearRequest()
+  }, [
+    location.state,
+    location.key,
+    location.pathname,
+    loading,
+    error,
+    tasks,
+    timer,
+    navigate,
+    toast,
+    startTimer,
+  ])
 
   // Aggregate worklogs by [task_id][work_date]
   const cellMap = useMemo(() => {
@@ -331,6 +389,9 @@ export default function TimesheetWorkspacePage() {
     return cellMap[selectedCell.taskId]?.[selectedCell.dateIso]?.entries || []
   }, [selectedCell, cellMap])
 
+  const selectedLogTask = tasks.find((task) => task.id === logForm.task_id)
+  const progressFromSubtasks = (selectedLogTask?.subtasks || []).length > 0
+
   const teamNames = useMemo(
     () => tasks.map((t) => t.assignee?.nama_karyawan).filter(Boolean),
     [tasks],
@@ -470,7 +531,12 @@ export default function TimesheetWorkspacePage() {
               <Clock size={18} />
             </div>
             <div>
-              <strong style={{ fontSize: 14, display: 'block' }}>{timer.taskTitle}</strong>
+              <Link
+                to={`/tasks/${timer.taskId}`}
+                style={{ fontSize: 14, fontWeight: 700, display: 'block', color: 'inherit' }}
+              >
+                {timer.taskTitle}
+              </Link>
               <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
                 {timer.paused ? 'Timer dijeda' : 'Running task'}
                 {timer.projectName ? ` · ${timer.projectName}` : ''}
@@ -1073,6 +1139,12 @@ export default function TimesheetWorkspacePage() {
             type="number"
             min={0}
             max={100}
+            disabled={progressFromSubtasks}
+            hint={
+              progressFromSubtasks
+                ? 'Dihitung otomatis dari subtask yang selesai'
+                : undefined
+            }
             value={logForm.progress_percent}
             onChange={(e) => setLogForm((f) => ({ ...f, progress_percent: e.target.value }))}
             required
