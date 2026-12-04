@@ -275,12 +275,33 @@ export const roleService = {
     const res = await http.get('/roles', { params })
     return { items: res.data.data || [], meta: res.data.meta || null }
   },
+  async getById(id) {
+    const res = await http.get(`/roles/${id}`)
+    return res.data.data
+  },
+  async create(payload) {
+    const res = await http.post('/roles', payload)
+    return res.data.data
+  },
+  async update(id, payload) {
+    const res = await http.patch(`/roles/${id}`, payload)
+    return res.data.data
+  },
+  async remove(id) {
+    const res = await http.delete(`/roles/${id}`)
+    return res.data
+  },
 }
 
 export const workspaceService = {
   async list() {
     const res = await http.get('/workspaces')
     return res.data.data || []
+  },
+  // Backend hanya menyediakan POST & PATCH (tanpa DELETE) — hapus diganti nonaktif.
+  async create(payload) {
+    const res = await http.post('/workspaces', payload)
+    return res.data.data
   },
   async update(id, payload) {
     const res = await http.patch(`/workspaces/${id}`, payload)

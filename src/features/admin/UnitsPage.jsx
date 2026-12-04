@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import { Building2, Edit2, Plus } from 'lucide-react'
 import { unitService, userService, workspaceService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
@@ -15,6 +16,7 @@ import pageStyles from '@/styles/page.module.css'
 
 export default function UnitsPage() {
   const toast = useToast()
+  const { reloadTree } = useOutletContext() || {}
   const [units, setUnits] = useState([])
   const [meta, setMeta] = useState(null)
   const [users, setUsers] = useState([])
@@ -112,6 +114,8 @@ export default function UnitsPage() {
       }
       setModalOpen(false)
       loadUnits()
+      // Segarkan tree Spaces di sidebar agar unit baru langsung tampil.
+      reloadTree?.()
     } catch (err) {
       toast.error(err.userMessage)
     } finally {
@@ -158,7 +162,7 @@ export default function UnitsPage() {
     <div className={pageStyles.page}>
       <div className={pageStyles.pageHeader}>
         <div>
-          <h1 className={pageStyles.pageTitle}>Manajemen Unit Kerja</h1>
+          <h1 className={pageStyles.pageTitle}>Master Unit</h1>
           <p className={pageStyles.pageSubtitle}>
             Kelola unit/divisi rumah sakit, status aktif, dan penunjukan Kepala Unit.
           </p>

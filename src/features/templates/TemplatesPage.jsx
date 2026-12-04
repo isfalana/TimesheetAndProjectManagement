@@ -190,7 +190,8 @@ export default function TemplatesPage() {
         <div>
           <h1 className={pageStyles.pageTitle}>Template Aktivitas Rutin</h1>
           <p className={pageStyles.pageSubtitle}>
-            Konfigurasi template aktivitas rutin untuk mempercepat pembuatan task harian/berkala.
+            Konfigurasi template aktivitas rutin untuk membuat task aktivitas. Task dibuat sekali,
+            lalu pencatatan harian dilakukan lewat worklog.
           </p>
         </div>
         {canManage && (

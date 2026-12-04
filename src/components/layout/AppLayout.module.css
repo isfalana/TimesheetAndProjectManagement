@@ -85,7 +85,7 @@
 .moreMenu {
   position: fixed;
   left: calc(var(--rail-width) + 8px);
-  bottom: 72px;
+  top: 0;
   width: 220px;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);

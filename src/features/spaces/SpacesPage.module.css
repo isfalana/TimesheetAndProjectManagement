@@ -108,6 +108,20 @@
   font-size: var(--font-size-sm);
 }
 
+.activityInfo {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 12px 16px;
+  padding: 10px 12px;
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  background-color: var(--color-info-light);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+
 .activityList {
   display: flex;
   flex-direction: column;

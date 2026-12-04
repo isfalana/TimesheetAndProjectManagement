@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3,
   Bell,
-  Building2,
   CheckSquare,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
   Clock,
-  Eye,
+  Database,
   Flag,
   Folder,
   FolderKanban,
@@ -25,7 +24,6 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
-  Plus,
   Search,
   Settings,
   User,
@@ -57,6 +55,8 @@ export default function AppLayout() {
   const [rightOpen, setRightOpen] = useState(true)
   const [mobileSpacesOpen, setMobileSpacesOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [moreTop, setMoreTop] = useState(0)
+  const moreButtonRef = useRef(null)
   const [notifOpen, setNotifOpen] = useState(false)
 
   // Spaces tree state (Units -> Projects -> Tasks)
@@ -274,9 +274,15 @@ export default function AppLayout() {
           )}
 
           <button
+            ref={moreButtonRef}
             type="button"
             className={styles.railItem}
-            onClick={() => setMoreOpen((o) => !o)}
+            onClick={() => {
+              if (!moreOpen && moreButtonRef.current) {
+                setMoreTop(moreButtonRef.current.getBoundingClientRect().top)
+              }
+              setMoreOpen((o) => !o)
+            }}
           >
             <MoreHorizontal size={18} />
             <span>More</span>
@@ -284,9 +290,6 @@ export default function AppLayout() {
         </nav>
 
         <div className={styles.railBottom}>
-          <Link to="/profile" title={user?.nama_karyawan || 'Profil'}>
-            <Avatar name={user?.nama_karyawan} size={32} />
-          </Link>
           <button
             type="button"
             className={styles.railItem}
@@ -300,31 +303,41 @@ export default function AppLayout() {
       </aside>
 
       {moreOpen && (
-        <div className={styles.moreMenu} onMouseLeave={() => setMoreOpen(false)}>
+        <div
+          className={styles.moreMenu}
+          style={{ top: moreTop }}
+          onMouseLeave={() => setMoreOpen(false)}
+        >
           <Link to="/tasks" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
             <CheckSquare size={15} /> Semua Task
           </Link>
-          <Link to="/templates" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
-            <LayoutTemplate size={15} /> Template Aktivitas
-          </Link>
+          {roleName !== ROLES.ADMIN && (
+            <Link to="/templates" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
+              <LayoutTemplate size={15} /> Template Aktivitas
+            </Link>
+          )}
           {(roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT) && (
-            <Link to="/users" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
-              <Users size={15} /> {roleName === ROLES.ADMIN ? 'Manajemen User' : 'Anggota Unit'}
+            <Link
+              to={roleName === ROLES.ADMIN ? '/master' : '/users'}
+              className={styles.moreItem}
+              onClick={() => setMoreOpen(false)}
+            >
+              {roleName === ROLES.ADMIN ? (
+                <>
+                  <Database size={15} /> Master Data
+                </>
+              ) : (
+                <>
+                  <Users size={15} /> Anggota Unit
+                </>
+              )}
             </Link>
           )}
           {roleName === ROLES.ADMIN && (
-            <>
-              <Link to="/units" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
-                <Building2 size={15} /> Manajemen Unit
-              </Link>
-              <Link to="/settings" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
-                <Settings size={15} /> Pengaturan Sistem
-              </Link>
-            </>
+            <Link to="/settings" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
+              <Settings size={15} /> Pengaturan Sistem
+            </Link>
           )}
-          <Link to="/profile" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
-            <User size={15} /> Profil Saya
-          </Link>
         </div>
       )}
 
@@ -340,11 +353,6 @@ export default function AppLayout() {
         >
           <div className={styles.spacesHeader}>
             <span className={styles.spacesTitle}>Home</span>
-            <Link to="/tasks?create=1">
-              <Button size="sm">
-                <Plus size={14} /> Create
-              </Button>
-            </Link>
           </div>
 
           <div className={styles.spacesBody}>
@@ -719,11 +727,6 @@ export default function AppLayout() {
               </div>
 
               <div style={{ display: 'flex', gap: 8 }}>
-                <Link to="/profile" style={{ flex: 1 }}>
-                  <Button variant="secondary" size="sm" fullWidth>
-                    <Eye size={14} /> Profil
-                  </Button>
-                </Link>
                 <Link to="/timesheet" style={{ flex: 1 }}>
                   <Button size="sm" fullWidth>
                     <Clock size={14} /> Timesheet
