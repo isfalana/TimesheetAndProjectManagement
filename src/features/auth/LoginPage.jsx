@@ -65,7 +65,7 @@ export default function LoginPage() {
         <form className={styles.form} onSubmit={handleSubmit}>
           <Input
             label="Username"
-            placeholder="Masukkan NIK (contoh: 100001)"
+            placeholder="Masukkan NIK"
             value={idNik}
             onChange={(e) => setIdNik(e.target.value)}
             className={styles.inputOverride}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Plus, Search } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLES } from '@/constants/roles'
@@ -46,7 +46,12 @@ const EMPTY_TASK_FORM = {
 export default function TasksPage() {
   const { roleName } = useAuth()
   const toast = useToast()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
+  const taskDetailState = {
+    from: location.pathname + location.search,
+    fromLabel: 'Kembali ke Daftar Task',
+  }
 
   const [tasks, setTasks] = useState([])
   const [meta, setMeta] = useState(null)
@@ -193,6 +198,10 @@ export default function TasksPage() {
     setSearchParams(statusVal ? { status: statusVal } : {})
   }
 
+  const scopedProjects = filters.unit_id
+    ? projects.filter((p) => p.unit_id === filters.unit_id)
+    : projects
+
   return (
     <div className={pageStyles.page}>
       <div className={pageStyles.pageHeader}>
@@ -251,7 +260,17 @@ export default function TasksPage() {
           <Select
             label="Unit"
             value={filters.unit_id}
-            onChange={(e) => setFilters((f) => ({ ...f, unit_id: e.target.value, page: 1 }))}
+            onChange={(e) => {
+              const nextUnit = e.target.value
+              setFilters((f) => {
+                const next = { ...f, unit_id: nextUnit, page: 1 }
+                if (next.project_id) {
+                  const nextProjects = nextUnit ? projects.filter((p) => p.unit_id === nextUnit) : projects
+                  if (!nextProjects.some((p) => p.id === next.project_id)) next.project_id = ''
+                }
+                return next
+              })
+            }}
           >
             <option value="">Semua Unit</option>
             {units.map((u) => (
@@ -266,8 +285,8 @@ export default function TasksPage() {
           value={filters.project_id}
           onChange={(e) => setFilters((f) => ({ ...f, project_id: e.target.value, page: 1 }))}
         >
-          <option value="">Semua Project</option>
-          {projects.map((p) => (
+          <option value="">{filters.unit_id ? 'Semua Project Unit' : 'Semua Project'}</option>
+          {scopedProjects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
@@ -324,6 +343,7 @@ export default function TasksPage() {
                 <Link
                   key={task.id}
                   to={`/tasks/${task.id}`}
+                  state={taskDetailState}
                   className={pageStyles.itemCard}
                   style={{ textDecoration: 'none', color: 'inherit' }}
                 >

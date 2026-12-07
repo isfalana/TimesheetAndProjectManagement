@@ -63,20 +63,4 @@
   color: var(--color-text);
 }
 
-.projectChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
 
-.projectChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: var(--radius-full);
-  background-color: var(--color-primary-light);
-  color: var(--color-primary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-}

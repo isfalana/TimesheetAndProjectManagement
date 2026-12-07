@@ -1,18 +1,26 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { KeyRound, LogOut, ShieldCheck, UserCheck } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLE_LABELS } from '@/constants/roles'
 import { formatDateTime } from '@/lib/format'
+import { PASSWORD_REQUIREMENT_TEXT, validatePassword } from '@/lib/password'
 import { authService } from '@/services/api'
 import { useToast } from '@/components/feedback'
-import { Button, Card, Input } from '@/components/ui'
+import { Button, Card, ConfirmDialog, Input } from '@/components/ui'
 import pageStyles from '@/styles/page.module.css'
 
 export default function ProfilePage() {
   const { user, roleName, updateUserLocal, logout } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
+  const location = useLocation()
+
+  useEffect(() => {
+    if (location.hash !== '#ubah-kata-sandi') return
+    const target = document.getElementById('ubah-kata-sandi')
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [location.hash])
 
   const [nama, setNama] = useState(user?.nama_karyawan || '')
   const [savingName, setSavingName] = useState(false)
@@ -22,6 +30,7 @@ export default function ProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [savingPass, setSavingPass] = useState(false)
   const [loggingOutAll, setLoggingOutAll] = useState(false)
+  const [logoutAllConfirmOpen, setLogoutAllConfirmOpen] = useState(false)
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault()
@@ -38,10 +47,16 @@ export default function ProfilePage() {
     }
   }
 
+  const newPasswordValidation = validatePassword(newPassword)
+  const confirmPasswordError =
+    confirmPassword && newPassword !== confirmPassword
+      ? 'Konfirmasi kata sandi tidak cocok'
+      : ''
+
   const handleChangePassword = async (e) => {
     e.preventDefault()
-    if (newPassword.length < 8) {
-      toast.error('Kata sandi baru minimal 8 karakter')
+    if (!newPasswordValidation.valid) {
+      toast.error(newPasswordValidation.message)
       return
     }
     if (newPassword !== confirmPassword) {
@@ -70,6 +85,7 @@ export default function ProfilePage() {
     try {
       await authService.logoutAll()
       await logout()
+      setLogoutAllConfirmOpen(false)
       toast.info('Semua sesi telah diakhiri')
       navigate('/login', { replace: true })
     } catch (err) {
@@ -122,36 +138,41 @@ export default function ProfilePage() {
         </Card>
 
         <div className={pageStyles.stack}>
-          <Card title="Ubah Kata Sandi" subtitle="Gunakan minimal 8 karakter">
-            <form onSubmit={handleChangePassword} className={pageStyles.stack}>
-              <Input
-                label="Kata Sandi Saat Ini"
-                type="password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                required
-              />
-              <Input
-                label="Kata Sandi Baru"
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                required
-              />
-              <Input
-                label="Konfirmasi Kata Sandi Baru"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-              />
-              <div>
-                <Button type="submit" loading={savingPass}>
-                  <KeyRound size={16} /> Perbarui Kata Sandi
-                </Button>
-              </div>
-            </form>
-          </Card>
+          <div id="ubah-kata-sandi">
+            <Card title="Ubah Kata Sandi" subtitle={PASSWORD_REQUIREMENT_TEXT}>
+              <form onSubmit={handleChangePassword} className={pageStyles.stack}>
+                <Input
+                  label="Kata Sandi Saat Ini"
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  required
+                />
+                <Input
+                  label="Kata Sandi Baru"
+                  type="password"
+                  hint={PASSWORD_REQUIREMENT_TEXT}
+                  error={newPassword ? newPasswordValidation.message : ''}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                />
+                <Input
+                  label="Konfirmasi Kata Sandi Baru"
+                  type="password"
+                  error={confirmPasswordError}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                />
+                <div>
+                  <Button type="submit" loading={savingPass}>
+                    <KeyRound size={16} /> Perbarui Kata Sandi
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          </div>
 
           <Card
             title="Keamanan Sesi"
@@ -168,7 +189,7 @@ export default function ProfilePage() {
                 variant="danger"
                 size="sm"
                 loading={loggingOutAll}
-                onClick={handleLogoutAll}
+                onClick={() => setLogoutAllConfirmOpen(true)}
               >
                 <LogOut size={15} /> Keluar Semua Sesi
               </Button>
@@ -176,6 +197,16 @@ export default function ProfilePage() {
           </Card>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={logoutAllConfirmOpen}
+        onClose={() => setLogoutAllConfirmOpen(false)}
+        onConfirm={handleLogoutAll}
+        loading={loggingOutAll}
+        title="Keluar dari Semua Sesi"
+        message="Semua sesi aktif di perangkat lain akan diakhiri dan Anda perlu masuk kembali. Lanjutkan?"
+        confirmLabel="Ya, Akhiri Semua Sesi"
+      />
     </div>
   )
 }

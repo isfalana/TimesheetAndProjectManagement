@@ -6,14 +6,12 @@ import { WORK_MODE } from '@/constants/statuses'
  */
 export const PATTERN_META = {
   [WORK_MODE.PROJECT]: {
-    icon: '📦',
     name: 'PROYEK',
     shortLabel: 'Proyek',
     description: 'Ada target & tenggat, dikerjakan sampai selesai',
     example: 'Contoh: bikin aplikasi, pengadaan, renovasi',
   },
   [WORK_MODE.ROUTINE]: {
-    icon: '🔁',
     name: 'KEGIATAN RUTIN',
     shortLabel: 'Rutin',
     description: 'Aktivitas tetap, dicatat lewat worklog tiap hari',

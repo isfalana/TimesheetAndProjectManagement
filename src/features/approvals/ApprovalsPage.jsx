@@ -1,27 +1,50 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Check, RotateCcw } from 'lucide-react'
+import { useAuth } from '@/app/providers/authContext'
+import { ROLES } from '@/constants/roles'
 import { TASK_STATUS } from '@/constants/statuses'
 import { formatDate, formatMinutes } from '@/lib/format'
-import { taskService, worklogService } from '@/services/api'
+import { projectService, taskService, unitService, userService, worklogService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
 import {
   Badge,
   Button,
+  Input,
   Modal,
   PriorityBadge,
+  Select,
   StatusBadge,
   Textarea,
 } from '@/components/ui'
 import pageStyles from '@/styles/page.module.css'
 
 export default function ApprovalsPage() {
+  const { roleName } = useAuth()
   const toast = useToast()
+  const location = useLocation()
+  const taskDetailState = {
+    from: location.pathname + location.search,
+    fromLabel: 'Kembali ke Approval & Review',
+  }
   const [tab, setTab] = useState('submitted')
   const [tasks, setTasks] = useState([])
   const [worklogs, setWorklogs] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  const [units, setUnits] = useState([])
+  const [projects, setProjects] = useState([])
+  const [members, setMembers] = useState([])
+  const [filters, setFilters] = useState({ search: '', unit_id: '', project_id: '', user_id: '' })
+
+  const effectiveUnitId = roleName === ROLES.ADMIN ? filters.unit_id : ''
+  const scopedMembers = effectiveUnitId
+    ? members.filter((m) => m.id_unit === effectiveUnitId)
+    : members
+  const scopedProjects = effectiveUnitId
+    ? projects.filter((p) => p.unit_id === effectiveUnitId)
+    : projects
 
   const [reviewDialog, setReviewDialog] = useState({
     open: false,
@@ -32,17 +55,54 @@ export default function ApprovalsPage() {
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
 
+  useEffect(() => {
+    const loadDropdowns = async () => {
+      try {
+        const reqs = [projectService.list({ limit: 100 })]
+        if (roleName === ROLES.ADMIN) reqs.push(unitService.list({ limit: 100, is_active: true }))
+        reqs.push(userService.list({ limit: 100, is_active: true }))
+        const res = await Promise.all(reqs)
+        setProjects(res[0]?.items || [])
+        let idx = 1
+        if (roleName === ROLES.ADMIN) {
+          setUnits(res[idx]?.items || [])
+          idx += 1
+        }
+        setMembers(res[idx]?.items || [])
+      } catch {
+        // Opsional
+      }
+    }
+    loadDropdowns()
+  }, [roleName])
+
   const loadData = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
       if (tab === 'worklogs') {
-        const res = await worklogService.list({ approval_status: 'RECORDED', limit: 30 })
-        setWorklogs(res.items || [])
+        const params = { approval_status: 'RECORDED', limit: 30 }
+        if (roleName === ROLES.ADMIN && filters.unit_id) params.unit_id = filters.unit_id
+        if (filters.project_id) params.project_id = filters.project_id
+        if (filters.user_id) params.user_id = filters.user_id
+        const res = await worklogService.list(params)
+        let items = res.items || []
+        if (filters.search.trim()) {
+          const q = filters.search.trim().toLowerCase()
+          items = items.filter((w) =>
+            [w.description, w.task?.title, w.user?.nama_karyawan].some((v) => String(v || '').toLowerCase().includes(q)),
+          )
+        }
+        setWorklogs(items)
       } else {
         const status =
           tab === 'approved' ? TASK_STATUS.APPROVED : TASK_STATUS.SUBMITTED
-        const res = await taskService.list({ status, limit: 30 })
+        const params = { status, limit: 30 }
+        if (roleName === ROLES.ADMIN && filters.unit_id) params.unit_id = filters.unit_id
+        if (filters.project_id) params.project_id = filters.project_id
+        if (filters.user_id) params.assignee_id = filters.user_id
+        if (filters.search.trim()) params.search = filters.search.trim()
+        const res = await taskService.list(params)
         setTasks(res.items || [])
       }
     } catch (err) {
@@ -50,7 +110,7 @@ export default function ApprovalsPage() {
     } finally {
       setLoading(false)
     }
-  }, [tab])
+  }, [tab, roleName, filters])
 
   useEffect(() => {
     const id = setTimeout(loadData, 0)
@@ -130,6 +190,67 @@ export default function ApprovalsPage() {
         </button>
       </div>
 
+      <div className={pageStyles.filterBar}>
+        <Input
+          label="Cari"
+          placeholder={tab === 'worklogs' ? 'Cari worklog / pegawai...' : 'Cari judul task...'}
+          value={filters.search}
+          onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
+        />
+        {roleName === ROLES.ADMIN && (
+          <Select
+            label="Unit"
+            value={filters.unit_id}
+            onChange={(e) => {
+              const nextUnit = e.target.value
+              setFilters((f) => {
+                const next = { ...f, unit_id: nextUnit }
+                if (next.user_id) {
+                  const nextMembers = nextUnit ? members.filter((m) => m.id_unit === nextUnit) : members
+                  if (!nextMembers.some((m) => m.id_nik === next.user_id)) next.user_id = ''
+                }
+                if (next.project_id) {
+                  const nextProjects = nextUnit ? projects.filter((p) => p.unit_id === nextUnit) : projects
+                  if (!nextProjects.some((p) => p.id === next.project_id)) next.project_id = ''
+                }
+                return next
+              })
+            }}
+          >
+            <option value="">Semua Unit</option>
+            {units.map((u) => (
+              <option key={u.id_unit} value={u.id_unit}>
+                {u.nama_unit}
+              </option>
+            ))}
+          </Select>
+        )}
+        <Select
+          label="Project"
+          value={filters.project_id}
+          onChange={(e) => setFilters((f) => ({ ...f, project_id: e.target.value }))}
+        >
+          <option value="">{filters.unit_id ? 'Semua Project Unit' : 'Semua Project'}</option>
+          {scopedProjects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </Select>
+        <Select
+          label={tab === 'worklogs' ? 'Pegawai' : 'PIC'}
+          value={filters.user_id}
+          onChange={(e) => setFilters((f) => ({ ...f, user_id: e.target.value }))}
+        >
+          <option value="">{filters.unit_id ? 'Semua Anggota Unit' : 'Semua Anggota'}</option>
+          {scopedMembers.map((m) => (
+            <option key={m.id_nik} value={m.id_nik}>
+              {m.nama_karyawan}
+            </option>
+          ))}
+        </Select>
+      </div>
+
       {error && <AlertBanner message={error} onRetry={loadData} />}
 
       {loading ? (
@@ -150,7 +271,11 @@ export default function ApprovalsPage() {
                   </strong>
                   <StatusBadge status={w.approval_status} type="worklog" />
                 </div>
-                <Link to={`/tasks/${w.task_id}`} style={{ fontWeight: 600 }}>
+                <Link
+                  to={`/tasks/${w.task_id}`}
+                  state={taskDetailState}
+                  style={{ fontWeight: 600 }}
+                >
                   {w.task?.title || '-'}
                 </Link>
                 <p style={{ fontSize: 'var(--font-size-sm)' }}>{w.description}</p>
@@ -200,7 +325,11 @@ export default function ApprovalsPage() {
                   {t.progress_percent}%
                 </Badge>
               </div>
-              <Link to={`/tasks/${t.id}`} style={{ fontWeight: 600, fontSize: 'var(--font-size-lg)' }}>
+              <Link
+                to={`/tasks/${t.id}`}
+                state={taskDetailState}
+                style={{ fontWeight: 600, fontSize: 'var(--font-size-lg)' }}
+              >
                 {t.title}
               </Link>
               <span className={pageStyles.muted}>
@@ -211,7 +340,11 @@ export default function ApprovalsPage() {
                 className={pageStyles.rowBetween}
                 style={{ borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-3)' }}
               >
-                <Link to={`/tasks/${t.id}`} style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}>
+                <Link
+                  to={`/tasks/${t.id}`}
+                  state={taskDetailState}
+                  style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}
+                >
                   Lihat Detail &gt;&gt;
                 </Link>
                 <div className={pageStyles.rowGap}>

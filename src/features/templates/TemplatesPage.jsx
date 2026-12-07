@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Edit2, Play, Plus, Trash2 } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLES } from '@/constants/roles'
@@ -32,10 +32,21 @@ const EMPTY_FORM = {
   is_active: true,
 }
 
+/** Project yang boleh memakai template: template unit hanya untuk unit yang sama. */
+function projectsForTemplate(template, projects) {
+  if (!template?.unit_id) return projects
+  return projects.filter((p) => p.unit_id === template.unit_id)
+}
+
 export default function TemplatesPage() {
   const { user, roleName } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
+  const location = useLocation()
+  const taskDetailState = {
+    from: location.pathname + location.search,
+    fromLabel: 'Kembali ke Templates',
+  }
   const canManage = roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT
 
   const [templates, setTemplates] = useState([])
@@ -153,9 +164,7 @@ export default function TemplatesPage() {
   }
 
   const openUseTemplate = (tpl) => {
-    const eligible = tpl.unit_id
-      ? projects.filter((p) => p.unit_id === tpl.unit_id)
-      : projects
+    const eligible = projectsForTemplate(tpl, projects)
     setUseForm({
       project_id: eligible[0]?.id || '',
       title: tpl.name,
@@ -176,7 +185,7 @@ export default function TemplatesPage() {
       })
       toast.success('Task berhasil dibuat dari template')
       setUseModal({ open: false, template: null })
-      navigate(`/tasks/${task.id}`)
+      navigate(`/tasks/${task.id}`, { state: taskDetailState })
     } catch (err) {
       toast.error(err.userMessage)
     } finally {
@@ -247,7 +256,7 @@ export default function TemplatesPage() {
                     size="sm"
                     variant="secondary"
                     onClick={() => openUseTemplate(tpl)}
-                    disabled={projects.length === 0}
+                    disabled={projectsForTemplate(tpl, projects).length === 0}
                   >
                     <Play size={14} /> Pakai Template
                   </Button>
@@ -363,17 +372,11 @@ export default function TemplatesPage() {
             required
           >
             <option value="">Pilih Project</option>
-            {projects
-              .filter(
-                (p) =>
-                  !useModal.template?.unit_id ||
-                  p.unit_id === useModal.template.unit_id,
-              )
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+            {projectsForTemplate(useModal.template, projects).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
           </Select>
           <Input
             label="Judul Task"

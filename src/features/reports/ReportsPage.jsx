@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLES } from '@/constants/roles'
@@ -23,6 +23,7 @@ export default function ReportsPage() {
   const toast = useToast()
 
   const [tab, setTab] = useState('tasks')
+  const [exportFormat, setExportFormat] = useState('pdf')
   const [filters, setFilters] = useState({
     unit_id: '',
     project_id: '',
@@ -42,6 +43,13 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
   const [error, setError] = useState('')
+
+  const scopedMembers = filters.unit_id
+    ? members.filter((m) => m.id_unit === filters.unit_id)
+    : members
+  const scopedProjects = filters.unit_id
+    ? projects.filter((p) => p.unit_id === filters.unit_id)
+    : projects
 
   useEffect(() => {
     const loadDropdowns = async () => {
@@ -105,13 +113,144 @@ export default function ReportsPage() {
     return () => clearTimeout(id)
   }, [loadReport])
 
+  const items = useMemo(() => data?.items || [], [data])
+  const tableItems = useMemo(() => {
+    if (tab !== 'tasks') return items
+    return [...items].sort((a, b) => {
+      const pa = a.project?.name || ''
+      const pb = b.project?.name || ''
+      if (pa === pb) return 0
+      return pa.localeCompare(pb)
+    })
+  }, [items, tab])
+
+  const exportMeta = useMemo(() => {
+    const unitName = units.find((u) => u.id_unit === filters.unit_id)?.nama_unit
+    const projectName = projects.find((p) => p.id === filters.project_id)?.name
+    const userName = members.find((m) => m.id_nik === filters.user_id)?.nama_karyawan
+    const periodLabel = { daily: 'Harian', weekly: 'Mingguan', monthly: 'Bulanan', custom: 'Kustom' }[filters.period] || filters.period
+    const title = tab === 'worklogs' ? 'Rekap Worklog' : tab === 'completeness' ? 'Kelengkapan Worklog' : 'Rekap Task'
+    return { unitName, projectName, userName, periodLabel, title }
+  }, [filters, members, projects, tab, units])
+
+  const buildExportRows = useCallback(() => {
+    const rows = tab === 'tasks' ? tableItems : items
+    if (tab === 'worklogs') {
+      return {
+        headers: ['Tanggal', 'Pegawai', 'Unit', 'Task', 'Durasi', 'Progres', 'Review'],
+        rows: rows.map((r) => [
+          formatDate(r.work_date),
+          r.user?.nama_karyawan || '-',
+          r.unit?.nama_unit || '-',
+          r.task?.title || '-',
+          formatMinutes(r.duration_minutes),
+          `${r.progress_percent}%`,
+          r.approval_status || '-',
+        ]),
+      }
+    }
+    if (tab === 'completeness') {
+      return {
+        headers: ['NIK', 'Pegawai', 'Unit', 'Hari Terisi', 'Hari Kosong', 'Kelengkapan', 'Total Durasi'],
+        rows: rows.map((r) => [
+          r.id_nik || '-',
+          r.nama_karyawan || '-',
+          r.unit?.nama_unit || '-',
+          `${r.logged_days} / ${r.total_days_in_range}`,
+          String(r.missing_days_count ?? 0),
+          `${r.completeness_percent}%`,
+          formatMinutes(r.total_minutes),
+        ]),
+      }
+    }
+    return {
+      headers: ['Project', 'Judul Task', 'Unit', 'PIC', 'Prioritas', 'Status', 'Progres', 'Est./Realisasi', 'Deadline'],
+      rows: rows.map((r) => [
+        r.project?.name || '-',
+        r.title || '-',
+        r.unit?.nama_unit || '-',
+        r.assignee?.nama_karyawan || '-',
+        r.priority || '-',
+        (TASK_STATUS_META[r.status]?.label || r.status || '-'),
+        `${r.progress_percent ?? 0}%`,
+        `${formatMinutes(r.estimated_minutes)} / ${formatMinutes(r.actual_minutes)}`,
+        formatDate(r.deadline),
+      ]),
+    }
+  }, [items, tab, tableItems])
+
   const handleExport = async () => {
     setExporting(true)
     try {
-      await reportService.exportCsv({ ...buildParams(), type: tab })
-      toast.success('Laporan CSV berhasil diunduh')
+      if (exportFormat === 'csv') {
+        await reportService.exportCsv({ ...buildParams(), type: tab })
+        toast.success('Laporan CSV berhasil diunduh')
+        return
+      }
+
+      const { headers, rows } = buildExportRows()
+      const periodText = [
+        exportMeta.periodLabel,
+        filters.start_date ? `dari ${formatDate(filters.start_date)}` : null,
+        filters.end_date ? `sampai ${formatDate(filters.end_date)}` : null,
+      ].filter(Boolean).join(' ')
+      const filterText = [
+        exportMeta.unitName ? `Unit: ${exportMeta.unitName}` : 'Unit: Semua',
+        exportMeta.projectName ? `Project: ${exportMeta.projectName}` : null,
+        exportMeta.userName ? `Pegawai: ${exportMeta.userName}` : null,
+      ].filter(Boolean).join(' | ')
+
+      const summaryHtml = tab === 'tasks' && data?.summary
+        ? `<div class="summary"><div class="card"><div class="label">Total Task</div><div class="value">${data.summary.total_tasks}</div></div><div class="card"><div class="label">Estimasi / Realisasi</div><div class="value">${formatMinutes(data.summary.total_estimated_minutes)} / ${formatMinutes(data.summary.total_actual_minutes)}</div></div><div class="card"><div class="label">Melewati Tenggat</div><div class="value danger">${data.summary.overdue_count}</div></div></div>`
+        : tab === 'worklogs' && data?.summary
+          ? `<div class="summary"><div class="card"><div class="label">Total Worklog</div><div class="value">${data.summary.total_worklogs}</div></div><div class="card"><div class="label">Total Jam Kerja</div><div class="value">${formatMinutes(data.summary.total_minutes)}</div></div><div class="card"><div class="label">Pegawai Aktif</div><div class="value">${data.summary.unique_users}</div></div></div>`
+          : ''
+
+      const tableHtml = `<table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map((r, i) => `<tr class="${i % 2 ? 'alt' : ''}">${r.map((c) => `<td>${String(c ?? '-')}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${headers.length}" class="empty">Tidak ada data</td></tr>`}</tbody></table>`
+      const html = `<!doctype html><html><head><meta charset="utf-8"/><title>${exportMeta.title}</title><style>
+        body{font-family:Arial,Helvetica,sans-serif;color:#1e1e2f;margin:24px;}
+        h1{margin:0 0 4px;font-size:22px;color:#6C3F99;} .sub{color:#666;margin:0 0 4px;font-size:12px;}
+        .meta{margin:10px 0 16px;font-size:12px;color:#444;}
+        .summary{display:flex;gap:12px;margin:0 0 16px;}.card{border:1px solid #e5e7eb;border-radius:10px;padding:10px 14px;min-width:160px;background:#faf8fc;}
+        .label{font-size:11px;color:#666;margin-bottom:4px}.value{font-size:20px;font-weight:700;color:#1e1e2f}.danger{color:#dc2626}
+        table{width:100%;border-collapse:collapse;font-size:11px;} th{background:#6C3F99;color:#fff;padding:8px 6px;text-align:left;border:1px solid #6C3F99;}
+        td{padding:7px 6px;border:1px solid #e5e7eb;vertical-align:top;} .alt td{background:#f8f5fb;} .empty{text-align:center;color:#888;padding:18px;}
+        .footer{margin-top:14px;font-size:10px;color:#888;}
+        @media print{body{margin:10mm;}}
+      </style></head><body>
+        <h1>${exportMeta.title}</h1>
+        <p class="sub">Timesheet Management System - RS Permata Cirebon</p>
+        <div class="meta">${periodText ? `Periode: ${periodText}<br/>` : ''}${filterText}<br/>Dicetak: ${formatDate(new Date().toISOString())}</div>
+        ${summaryHtml}
+        ${tableHtml}
+        <div class="footer">Dokumen ini dihasilkan dari sistem timesheet.</div>
+      </body></html>`
+
+      if (exportFormat === 'pdf') {
+        const win = window.open('', '_blank')
+        if (!win) {
+          toast.error('Popup diblokir browser. Izinkan popup untuk ekspor PDF.')
+          return
+        }
+        win.document.write(html)
+        win.document.close()
+        win.focus()
+        setTimeout(() => { win.print() }, 400)
+        toast.success('Laporan PDF siap dicetak/disimpan')
+      } else {
+        const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' })
+        const url = window.URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.setAttribute('download', `timesheet-${tab}-${new Date().toISOString().slice(0, 10)}.xls`)
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        window.URL.revokeObjectURL(url)
+        toast.success('Laporan Excel berhasil diunduh')
+      }
     } catch (err) {
-      toast.error(err.userMessage)
+      toast.error(err.userMessage || 'Gagal mengekspor laporan')
     } finally {
       setExporting(false)
     }
@@ -196,18 +335,7 @@ export default function ReportsPage() {
     },
   ]
 
-  const items = data?.items || []
 
-  // Kelompokkan baris per project agar rowspan pada kolom Project rapi
-  const tableItems =
-    tab === 'tasks'
-      ? [...items].sort((a, b) => {
-          const pa = a.project?.name || ''
-          const pb = b.project?.name || ''
-          if (pa === pb) return 0
-          return pa.localeCompare(pb)
-        })
-      : items
 
   return (
     <div className={pageStyles.page}>
@@ -218,9 +346,20 @@ export default function ReportsPage() {
             Rekapitulasi task, realisasi worklog, dan kedisiplinan pengisian harian.
           </p>
         </div>
-        <Button onClick={handleExport} loading={exporting}>
-          <Download size={16} /> Ekspor CSV
-        </Button>
+        <div className={pageStyles.rowGap} style={{ alignItems: 'flex-end' }}>
+          <Select
+            label="Format Ekspor"
+            value={exportFormat}
+            onChange={(e) => setExportFormat(e.target.value)}
+          >
+            <option value="pdf">PDF</option>
+            <option value="excel">Excel (.xls)</option>
+            <option value="csv">CSV</option>
+          </Select>
+          <Button onClick={handleExport} loading={exporting}>
+            <Download size={16} /> Ekspor
+          </Button>
+        </div>
       </div>
 
       <div className={pageStyles.tabBar}>
@@ -274,7 +413,21 @@ export default function ReportsPage() {
           <Select
             label="Unit"
             value={filters.unit_id}
-            onChange={(e) => setFilters((f) => ({ ...f, unit_id: e.target.value }))}
+            onChange={(e) => {
+              const nextUnit = e.target.value
+              setFilters((f) => {
+                const next = { ...f, unit_id: nextUnit }
+                if (next.user_id) {
+                  const nextMembers = nextUnit ? members.filter((m) => m.id_unit === nextUnit) : members
+                  if (!nextMembers.some((m) => m.id_nik === next.user_id)) next.user_id = ''
+                }
+                if (next.project_id) {
+                  const nextProjects = nextUnit ? projects.filter((p) => p.unit_id === nextUnit) : projects
+                  if (!nextProjects.some((p) => p.id === next.project_id)) next.project_id = ''
+                }
+                return next
+              })
+            }}
           >
             <option value="">Semua Unit</option>
             {units.map((u) => (
@@ -289,8 +442,8 @@ export default function ReportsPage() {
           value={filters.project_id}
           onChange={(e) => setFilters((f) => ({ ...f, project_id: e.target.value }))}
         >
-          <option value="">Semua Project</option>
-          {projects.map((p) => (
+          <option value="">{filters.unit_id ? 'Semua Project Unit' : 'Semua Project'}</option>
+          {scopedProjects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
@@ -302,8 +455,8 @@ export default function ReportsPage() {
             value={filters.user_id}
             onChange={(e) => setFilters((f) => ({ ...f, user_id: e.target.value }))}
           >
-            <option value="">Semua Pegawai</option>
-            {members.map((m) => (
+            <option value="">{filters.unit_id ? 'Semua Pegawai Unit' : 'Semua Pegawai'}</option>
+            {scopedMembers.map((m) => (
               <option key={m.id_nik} value={m.id_nik}>
                 {m.nama_karyawan}
               </option>

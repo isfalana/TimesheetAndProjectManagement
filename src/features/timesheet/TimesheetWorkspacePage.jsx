@@ -13,9 +13,9 @@ import {
   Kanban,
   List,
   Pause,
+  Paperclip,
   Play,
   Plus,
-  Square,
   Table2,
   Trash2,
 } from 'lucide-react'
@@ -23,6 +23,7 @@ import { useAuth } from '@/app/providers/authContext'
 import { useTimer } from '@/app/providers/timerContext'
 import { ROLES } from '@/constants/roles'
 import {
+  ALLOWED_TASK_TRANSITIONS,
   TASK_STATUS,
   TASK_STATUS_META,
 } from '@/constants/statuses'
@@ -37,10 +38,12 @@ import {
   getTodayDateInput,
   getWeekDays,
 } from '@/lib/format'
+import { computeSubtaskProgress } from '@/lib/taskProgress'
 import {
   projectService,
   reportService,
   taskService,
+  unitService,
   userService,
   worklogService,
 } from '@/services/api'
@@ -76,6 +79,7 @@ export default function TimesheetWorkspacePage() {
   const navigate = useNavigate()
   const processedTimerRequest = useRef(null)
   const toast = useToast()
+  const toastRef = useRef(toast)
   const canReview = roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT
 
   const [view, setView] = useState('grid') // 'grid' | 'list' | 'board'
@@ -86,11 +90,20 @@ export default function TimesheetWorkspacePage() {
   const [worklogs, setWorklogs] = useState([])
   const [projects, setProjects] = useState([])
   const [members, setMembers] = useState([])
+  const [units, setUnits] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   const [filterProject, setFilterProject] = useState('')
   const [filterMember, setFilterMember] = useState('')
+  const [filterUnit, setFilterUnit] = useState('')
+
+  const scopedMembers = filterUnit
+    ? members.filter((m) => m.id_unit === filterUnit)
+    : members
+  const scopedProjects = filterUnit
+    ? projects.filter((p) => p.unit_id === filterUnit)
+    : projects
   const [collapsedGroups, setCollapsedGroups] = useState({})
 
   // Selected Cell / Log Time Modal
@@ -116,6 +129,34 @@ export default function TimesheetWorkspacePage() {
 
   // Start Timer Picker Modal
   const [timerPickerOpen, setTimerPickerOpen] = useState(false)
+  const [timerPanelExpanded, setTimerPanelExpanded] = useState(null)
+  const [timerLogForm, setTimerLogForm] = useState({
+    work_date: todayIso,
+    progress_percent: null,
+    description: '',
+    obstacles: '',
+    next_reminder: '',
+    mark_submitted: false,
+  })
+  const [timerAttachments, setTimerAttachments] = useState([])
+  const [pendingTimerDuration, setPendingTimerDuration] = useState(null)
+  const [createdTimerWorklogId, setCreatedTimerWorklogId] = useState(null)
+  const [savingTimerWorklog, setSavingTimerWorklog] = useState(false)
+  const [pendingTimerTaskId, setPendingTimerTaskId] = useState(null)
+  const [loadedTimerTask, setLoadedTimerTask] = useState(null)
+
+  const timerTaskId = timer?.taskId || pendingTimerTaskId
+  const taskDetailState = {
+    from: location.pathname + location.search,
+    fromLabel: 'Kembali ke Timesheet',
+  }
+  const listedTimerTask = tasks.find((task) => task.id === timerTaskId)
+  const timerTask =
+    loadedTimerTask?.id === timerTaskId
+      ? loadedTimerTask
+      : listedTimerTask
+  const isTimerPanelExpanded =
+    timerPanelExpanded ?? Boolean(timer?.taskId || pendingTimerDuration !== null)
 
   const weekDays = useMemo(() => getWeekDays(weekMonday), [weekMonday])
   const weekStart = weekDays[0].iso
@@ -127,6 +168,10 @@ export default function TimesheetWorkspacePage() {
     try {
       const taskParams = { limit: 100 }
       const wlParams = { start_date: weekStart, end_date: weekEnd, limit: 100 }
+      if (roleName === ROLES.ADMIN && filterUnit) {
+        taskParams.unit_id = filterUnit
+        wlParams.unit_id = filterUnit
+      }
       if (filterProject) {
         taskParams.project_id = filterProject
         wlParams.project_id = filterProject
@@ -144,20 +189,71 @@ export default function TimesheetWorkspacePage() {
       if (roleName !== ROLES.STAFF) {
         reqs.push(userService.list({ limit: 100, is_active: true }))
       }
+      if (roleName === ROLES.ADMIN) {
+        reqs.push(unitService.list({ limit: 100, is_active: true }))
+      }
 
       const res = await Promise.all(reqs)
       setTasks(res[0]?.items || [])
       setWorklogs(res[1]?.items || [])
       setProjects(res[2]?.items || [])
+      let idx = 3
       if (roleName !== ROLES.STAFF) {
-        setMembers(res[3]?.items || [])
+        setMembers(res[idx]?.items || [])
+        idx += 1
+      }
+      if (roleName === ROLES.ADMIN) {
+        setUnits(res[idx]?.items || [])
       }
     } catch (err) {
       setError(err.userMessage || 'Gagal memuat data timesheet')
     } finally {
       setLoading(false)
     }
-  }, [weekStart, weekEnd, filterProject, filterMember, roleName])
+  }, [weekStart, weekEnd, filterProject, filterMember, filterUnit, roleName])
+
+  const handleStartTimer = useCallback((task) => {
+    if (task.status === TASK_STATUS.APPROVED) {
+      toastRef.current.error('Task yang sudah disetujui tidak dapat ditimer')
+      return
+    }
+
+    if (pendingTimerDuration !== null) {
+      setTimerPanelExpanded(true)
+      toastRef.current.warning('Simpan worklog timer yang dihentikan sebelum memulai timer lain.')
+      return
+    }
+
+    if (timer) {
+      setTimerPanelExpanded(true)
+      if (timer.taskId === task.id) {
+        toastRef.current.info(`Timer masih berjalan: ${task.title}`)
+      } else {
+        toastRef.current.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan dulu sebelum memulai task lain.`)
+      }
+      return
+    }
+
+    setTimerPanelExpanded(true)
+    setPendingTimerTaskId(null)
+    setCreatedTimerWorklogId(null)
+    setTimerAttachments([])
+    setTimerLogForm({
+      work_date: todayIso,
+      // null = ikuti progres task terkini (termasuk hasil hitung checklist).
+      progress_percent: null,
+      description: '',
+      obstacles: '',
+      next_reminder: '',
+      mark_submitted: false,
+    })
+    startTimer(task)
+    toastRef.current.info(`Timer dimulai: ${task.title}`)
+  }, [pendingTimerDuration, startTimer, timer, todayIso])
+
+  useEffect(() => {
+    toastRef.current = toast
+  }, [toast])
 
   useEffect(() => {
     const id = setTimeout(loadData, 0)
@@ -165,58 +261,69 @@ export default function TimesheetWorkspacePage() {
   }, [loadData])
 
   useEffect(() => {
+    if (!timerTaskId || loadedTimerTask?.id === timerTaskId) return undefined
+    if (Array.isArray(listedTimerTask?.subtasks)) return undefined
+
+    let cancelled = false
+    taskService.getById(timerTaskId)
+      .then((task) => {
+        if (!cancelled) setLoadedTimerTask(task)
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          toastRef.current.error(err.userMessage || 'Gagal memuat detail task timer')
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [timerTaskId, listedTimerTask, loadedTimerTask?.id])
+
+  useEffect(() => {
     const requestedTaskId = location.state?.startTimerTaskId
     if (!requestedTaskId || loading) return
     if (processedTimerRequest.current === location.key) return
     processedTimerRequest.current = location.key
 
+    let cancelled = false
     const clearRequest = () => {
-      navigate(location.pathname, { replace: true, state: null })
-    }
-
-    if (error) {
-      toast.error(error)
-      clearRequest()
-      return
-    }
-
-    const task = tasks.find((item) => item.id === requestedTaskId)
-    if (!task) {
-      toast.error('Task tidak ditemukan untuk memulai timer')
-      clearRequest()
-      return
-    }
-
-    if (task.status === TASK_STATUS.APPROVED) {
-      toast.error('Task yang sudah disetujui tidak dapat ditimer')
-      clearRequest()
-      return
-    }
-
-    if (timer) {
-      if (timer.taskId === task.id) {
-        toast.info(`Timer masih berjalan: ${task.title}`)
-      } else {
-        toast.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan dulu sebelum memulai task lain.`)
+      if (!cancelled) {
+        navigate(location.pathname, { replace: true, state: null })
       }
-      clearRequest()
-      return
     }
 
-    startTimer(task)
-    toast.info(`Timer dimulai: ${task.title}`)
-    clearRequest()
+    const startForTask = (task) => {
+      if (cancelled) return
+      handleStartTimer(task)
+      clearRequest()
+    }
+
+    const listedTask = tasks.find((item) => item.id === requestedTaskId)
+    if (listedTask) {
+      startForTask(listedTask)
+    } else {
+      taskService.getById(requestedTaskId)
+        .then(startForTask)
+        .catch((err) => {
+          if (!cancelled) {
+            toastRef.current.error(err.userMessage || 'Task tidak ditemukan untuk memulai timer')
+            clearRequest()
+          }
+        })
+    }
+
+    return () => {
+      cancelled = true
+    }
   }, [
     location.state,
     location.key,
     location.pathname,
     loading,
-    error,
     tasks,
-    timer,
+    handleStartTimer,
     navigate,
-    toast,
-    startTimer,
   ])
 
   // Aggregate worklogs by [task_id][work_date]
@@ -299,14 +406,143 @@ export default function TimesheetWorkspacePage() {
     setLogModalOpen(true)
   }
 
-  const handleStopActiveTimer = () => {
-    const snapshot = stopTimer()
-    if (!snapshot) return
-    const matchingTask = tasks.find((t) => t.id === snapshot.taskId) || {
-      id: snapshot.taskId,
-      progress_percent: 0,
+  const handleToggleTimerSubtask = async (subtask) => {
+    if (!timerTask || !timer || timerTask.status === TASK_STATUS.APPROVED) return
+    try {
+      await taskService.updateSubtask(timerTask.id, subtask.id, {
+        is_completed: !subtask.is_completed,
+      })
+      const updatedTask = await taskService.getById(timerTask.id)
+      const computedProgress = computeSubtaskProgress(updatedTask.subtasks)
+      // Backend bisa telat/tidak menyinkronkan progres saat checklist berubah,
+      // jadi hitung dari checklist lalu simpan lewat PATCH task yang tersedia.
+      let syncedTask =
+        computedProgress === null
+          ? updatedTask
+          : { ...updatedTask, progress_percent: computedProgress }
+      if (
+        computedProgress !== null &&
+        computedProgress !== Number(updatedTask.progress_percent ?? 0)
+      ) {
+        try {
+          syncedTask = await taskService.update(updatedTask.id, {
+            progress_percent: computedProgress,
+          })
+        } catch {
+          // Tetap pakai hasil hitung lokal agar checklist langsung terasa.
+        }
+      }
+      setLoadedTimerTask(syncedTask)
+      setTasks((current) =>
+        current.map((task) => (task.id === syncedTask.id ? syncedTask : task)),
+      )
+      // Sinkronkan progres form worklog dengan progres otomatis dari subtask.
+      setTimerLogForm((form) => ({
+        ...form,
+        progress_percent: syncedTask.progress_percent ?? 0,
+      }))
+      toast.success(subtask.is_completed ? 'Subtask dibuka kembali' : 'Subtask selesai')
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal memperbarui subtask')
     }
-    openGeneralLogModal(matchingTask, snapshot.durationMinutes)
+  }
+
+  const handleTimerAttachmentChange = (e) => {
+    const files = Array.from(e.target.files || [])
+    const invalidFiles = files.filter((file) => file.size > 5 * 1024 * 1024)
+    if (invalidFiles.length) {
+      toast.error('Setiap lampiran maksimal 5 MB')
+    }
+    setTimerAttachments((current) => [
+      ...current,
+      ...files.filter((file) => file.size <= 5 * 1024 * 1024),
+    ])
+    e.target.value = ''
+  }
+
+  const handleSaveTimerWorklog = async (e) => {
+    e.preventDefault()
+    if (!timerTask) {
+      toast.error('Detail task timer belum tersedia')
+      return
+    }
+    if (!timerLogForm.description.trim() || timerLogForm.description.trim().length < 3) {
+      toast.error('Deskripsi pekerjaan minimal 3 karakter')
+      return
+    }
+
+    setSavingTimerWorklog(true)
+    try {
+      let durationMinutes = pendingTimerDuration
+      if (durationMinutes === null) {
+        const snapshot = stopTimer()
+        if (!snapshot) {
+          toast.error('Timer sudah tidak aktif dan durasinya belum tersimpan')
+          return
+        }
+        durationMinutes = snapshot.durationMinutes
+        setPendingTimerDuration(durationMinutes)
+        setPendingTimerTaskId(snapshot.taskId)
+      }
+
+      let worklogId = createdTimerWorklogId
+      if (!worklogId) {
+        const { worklog, meta } = await worklogService.create({
+          task_id: timerTask.id,
+          work_date: timerLogForm.work_date,
+          duration_minutes: durationMinutes,
+          progress_percent: Number(
+            timerLogForm.progress_percent ?? timerTask.progress_percent ?? 0,
+          ),
+          description: timerLogForm.description.trim(),
+          obstacles: timerLogForm.obstacles.trim() || null,
+          next_reminder: timerLogForm.next_reminder.trim() || null,
+          mark_submitted: timerLogForm.mark_submitted,
+        })
+        worklogId = worklog.id
+        setCreatedTimerWorklogId(worklogId)
+        if (meta?.warnings?.length) {
+          toast.warning(meta.warnings[0])
+        }
+      }
+
+      const failedAttachments = []
+      for (const file of timerAttachments) {
+        try {
+          await taskService.uploadAttachment(timerTask.id, file, worklogId)
+        } catch (err) {
+          failedAttachments.push(file)
+          toast.error(err.userMessage || `Gagal mengunggah ${file.name}`)
+        }
+      }
+
+      if (failedAttachments.length) {
+        setTimerAttachments(failedAttachments)
+        setPendingTimerDuration(durationMinutes)
+        return
+      }
+
+      toast.success('Worklog timer berhasil disimpan')
+      setTimerAttachments([])
+      setPendingTimerDuration(null)
+      setPendingTimerTaskId(null)
+      setCreatedTimerWorklogId(null)
+      setLoadedTimerTask(null)
+      setTimerLogForm({
+        work_date: todayIso,
+        progress_percent: null,
+        description: '',
+        obstacles: '',
+        next_reminder: '',
+        mark_submitted: false,
+      })
+      setTimerPanelExpanded(false)
+      loadData()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal menyimpan worklog timer')
+    } finally {
+      setSavingTimerWorklog(false)
+    }
   }
 
   const handleSaveLog = async (e) => {
@@ -371,6 +607,19 @@ export default function TimesheetWorkspacePage() {
     }
   }
 
+  const changeBoardTaskStatus = async (task, nextStatus) => {
+    if (!task || task.status === nextStatus) return
+    if (!(ALLOWED_TASK_TRANSITIONS[task.status] || []).includes(nextStatus)) {
+      toast.warning(`Perubahan status ${task.status} ke ${nextStatus} tidak diizinkan`)
+      return
+    }
+    if (nextStatus === TASK_STATUS.REVISION) {
+      toast.warning('Buka detail task untuk mengisi catatan revisi')
+      return
+    }
+    await handleQuickStatusChange(task, nextStatus)
+  }
+
   const handleQuickStatusChange = async (task, nextStatus) => {
     try {
       await taskService.changeStatus(task.id, {
@@ -388,9 +637,6 @@ export default function TimesheetWorkspacePage() {
     if (!selectedCell) return []
     return cellMap[selectedCell.taskId]?.[selectedCell.dateIso]?.entries || []
   }, [selectedCell, cellMap])
-
-  const selectedLogTask = tasks.find((task) => task.id === logForm.task_id)
-  const progressFromSubtasks = (selectedLogTask?.subtasks || []).length > 0
 
   const teamNames = useMemo(
     () => tasks.map((t) => t.assignee?.nama_karyawan).filter(Boolean),
@@ -479,6 +725,39 @@ export default function TimesheetWorkspacePage() {
         </div>
 
         <div className={pageStyles.rowGap}>
+          {roleName === ROLES.ADMIN && (
+            <select
+              value={filterUnit}
+              onChange={(e) => {
+                const nextUnit = e.target.value
+                setFilterUnit(nextUnit)
+                if (filterMember) {
+                  const nextMembers = nextUnit ? members.filter((m) => m.id_unit === nextUnit) : members
+                  if (!nextMembers.some((m) => m.id_nik === filterMember)) setFilterMember('')
+                }
+                if (filterProject) {
+                  const nextProjects = nextUnit ? projects.filter((p) => p.unit_id === nextUnit) : projects
+                  if (!nextProjects.some((p) => p.id === filterProject)) setFilterProject('')
+                }
+              }}
+              style={{
+                height: 32,
+                padding: '0 10px',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--color-divider)',
+                backgroundColor: '#fff',
+                fontSize: 12,
+              }}
+            >
+              <option value="">Semua Unit</option>
+              {units.map((u) => (
+                <option key={u.id_unit} value={u.id_unit}>
+                  {u.nama_unit}
+                </option>
+              ))}
+            </select>
+          )}
+
           <select
             value={filterProject}
             onChange={(e) => setFilterProject(e.target.value)}
@@ -491,8 +770,8 @@ export default function TimesheetWorkspacePage() {
               fontSize: 12,
             }}
           >
-            <option value="">Semua Project</option>
-            {projects.map((p) => (
+            <option value="">{filterUnit ? 'Semua Project Unit' : 'Semua Project'}</option>
+            {scopedProjects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -512,8 +791,8 @@ export default function TimesheetWorkspacePage() {
                 fontSize: 12,
               }}
             >
-              <option value="">Semua Anggota</option>
-              {members.map((m) => (
+              <option value="">{filterUnit ? 'Semua Anggota Unit' : 'Semua Anggota'}</option>
+              {scopedMembers.map((m) => (
                 <option key={m.id_nik} value={m.id_nik}>
                   {m.nama_karyawan}
                 </option>
@@ -524,46 +803,238 @@ export default function TimesheetWorkspacePage() {
       </div>
 
       {/* Live Running Task Timer Banner (Pages 9 & 11) */}
-      {timer && (
-        <div className={styles.timerBanner}>
-          <div className={styles.timerLeft}>
-            <div className={styles.timerBadge}>
-              <Clock size={18} />
+      {(timer || pendingTimerDuration !== null) && (
+        <section className={styles.timerPanel}>
+          <div className={styles.timerBanner}>
+            <div className={styles.timerLeft}>
+              <div className={styles.timerBadge}>
+                <Clock size={18} />
+              </div>
+              <div>
+                <Link
+                  to={`/tasks/${timerTaskId}`}
+                  state={taskDetailState}
+                  style={{ fontSize: 14, fontWeight: 700, display: 'block', color: 'inherit' }}
+                >
+                  {timerTask?.title || timer?.taskTitle || 'Task'}
+                </Link>
+                <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                  {timer
+                    ? timer.paused
+                      ? 'Timer dijeda'
+                      : 'Waktu kerja berjalan'
+                    : 'Timer dihentikan · worklog belum selesai'}
+                  {timer?.projectName ? ` · ${timer.projectName}` : ''}
+                </span>
+              </div>
             </div>
-            <div>
-              <Link
-                to={`/tasks/${timer.taskId}`}
-                style={{ fontSize: 14, fontWeight: 700, display: 'block', color: 'inherit' }}
-              >
-                {timer.taskTitle}
-              </Link>
-              <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                {timer.paused ? 'Timer dijeda' : 'Running task'}
-                {timer.projectName ? ` · ${timer.projectName}` : ''}
+
+            <div className={styles.timerRight}>
+              <span className={styles.timerClock}>
+                {formatTimerHMS(timer ? elapsedSeconds : pendingTimerDuration * 60)}
               </span>
+              {timer && (
+                <>
+                  <button
+                    type="button"
+                    className={styles.pauseBtn}
+                    onClick={togglePause}
+                    title={timer.paused ? 'Lanjutkan' : 'Jeda'}
+                  >
+                    {timer.paused ? <Play size={14} /> : <Pause size={14} />}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className={styles.timerExpandBtn}
+                onClick={() => setTimerPanelExpanded(!isTimerPanelExpanded)}
+                aria-expanded={isTimerPanelExpanded}
+                aria-label={isTimerPanelExpanded ? 'Tutup formulir worklog timer' : 'Buka formulir worklog timer'}
+                title={isTimerPanelExpanded ? 'Tutup formulir' : 'Isi worklog'}
+              >
+                <ChevronDown
+                  size={18}
+                  className={isTimerPanelExpanded ? styles.timerExpandIconOpen : ''}
+                />
+              </button>
             </div>
           </div>
 
-          <div className={styles.timerRight}>
-            <span className={styles.timerClock}>{formatTimerHMS(elapsedSeconds)}</span>
-            <button
-              type="button"
-              className={styles.pauseBtn}
-              onClick={togglePause}
-              title={timer.paused ? 'Lanjutkan' : 'Jeda'}
-            >
-              {timer.paused ? <Play size={14} /> : <Pause size={14} />}
-            </button>
-            <button
-              type="button"
-              className={styles.stopBtn}
-              onClick={handleStopActiveTimer}
-              title="Selesai & Catat Worklog"
-            >
-              <Square size={13} fill="#fff" />
-            </button>
-          </div>
-        </div>
+          {isTimerPanelExpanded && (
+            <form className={styles.timerWorklogForm} onSubmit={handleSaveTimerWorklog}>
+              <div className={styles.timerFormHeading}>
+                <strong>{pendingTimerDuration === null ? 'Worklog sedang berjalan' : 'Selesaikan worklog'}</strong>
+                <span className={pageStyles.muted}>
+                  {timer && pendingTimerDuration === null
+                    ? 'Timer tetap berjalan selama Anda mengisi detail.'
+                    : `Durasi tercatat ${formatMinutes(pendingTimerDuration)}.`}
+                </span>
+              </div>
+
+              {!timerTask && (
+                <AlertBanner
+                  tone="info"
+                  message="Memuat detail task timer. Simpan worklog setelah informasi task tersedia."
+                />
+              )}
+
+              {timerTask && (
+                <div className={styles.timerSubtasks}>
+                  {timerTask.subtasks?.length > 0 ? (
+                    <>
+                      <div className={styles.timerSectionLabel}>
+                        Subtask · {timerTask.subtasks.filter((subtask) => subtask.is_completed).length} dari {timerTask.subtasks.length} selesai
+                      </div>
+                      {timerTask.subtasks.map((subtask) => (
+                        <label key={subtask.id} className={styles.timerSubtaskRow}>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(subtask.is_completed)}
+                            disabled={savingTimerWorklog || timerTask.status === TASK_STATUS.APPROVED}
+                            onChange={() => handleToggleTimerSubtask(subtask)}
+                          />
+                          <span className={subtask.is_completed ? styles.timerSubtaskCompleted : ''}>
+                            {subtask.title}
+                          </span>
+                        </label>
+                      ))}
+                      <span className={pageStyles.muted}>
+                        Progres {timerTask.progress_percent || 0}% · otomatis mengikuti checklist dan dapat disesuaikan manual.
+                      </span>
+                    </>
+                  ) : (
+                    <span className={pageStyles.muted}>
+                      Task ini belum memiliki subtask. Kendala dan detail worklog dapat diisi di bawah.
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className={pageStyles.formGrid}>
+                <Input
+                  label="Tanggal Kerja"
+                  type="date"
+                  max={todayIso}
+                  value={timerLogForm.work_date}
+                  onChange={(e) =>
+                    setTimerLogForm((form) => ({ ...form, work_date: e.target.value }))
+                  }
+                  required
+                />
+                <Input
+                  label="Progres Task (%)"
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={
+                    timerLogForm.progress_percent ?? timerTask?.progress_percent ?? 0
+                  }
+                  hint={
+                    timerTask?.subtasks?.length
+                      ? 'Dihitung dari checklist subtask dan dapat disesuaikan manual'
+                      : undefined
+                  }
+                  onChange={(e) =>
+                    setTimerLogForm((form) => ({ ...form, progress_percent: e.target.value }))
+                  }
+                  required
+                />
+                <Input
+                  label="Pengingat Berikutnya"
+                  placeholder="Opsional"
+                  value={timerLogForm.next_reminder}
+                  onChange={(e) =>
+                    setTimerLogForm((form) => ({ ...form, next_reminder: e.target.value }))
+                  }
+                />
+                <div className={pageStyles.fullSpan}>
+                  <Textarea
+                    label="Deskripsi Pekerjaan"
+                    placeholder="Apa yang dikerjakan pada sesi ini..."
+                    value={timerLogForm.description}
+                    onChange={(e) =>
+                      setTimerLogForm((form) => ({ ...form, description: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+                <div className={pageStyles.fullSpan}>
+                  <Textarea
+                    label="Kendala / Catatan"
+                    placeholder="Opsional"
+                    value={timerLogForm.obstacles}
+                    onChange={(e) =>
+                      setTimerLogForm((form) => ({ ...form, obstacles: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className={pageStyles.fullSpan}>
+                  <label className={styles.timerSubmitOption}>
+                    <input
+                      type="checkbox"
+                      checked={timerLogForm.mark_submitted}
+                      onChange={(e) =>
+                        setTimerLogForm((form) => ({
+                          ...form,
+                          mark_submitted: e.target.checked,
+                        }))
+                      }
+                    />
+                    <span>Kirim task untuk direview setelah worklog disimpan</span>
+                  </label>
+                </div>
+                <div className={pageStyles.fullSpan}>
+                  <label className={styles.timerAttachmentPicker}>
+                    <Paperclip size={15} />
+                    Tambahkan bukti/lampiran
+                    <input
+                      type="file"
+                      multiple
+                      accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.csv,.docx,.xlsx"
+                      onChange={handleTimerAttachmentChange}
+                    />
+                  </label>
+                  {timerAttachments.length > 0 && (
+                    <ul className={styles.timerAttachmentList}>
+                      {timerAttachments.map((file, index) => (
+                        <li key={`${file.name}-${file.lastModified}-${index}`}>
+                          <span>{file.name} ({Math.ceil(file.size / 1024)} KB)</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTimerAttachments((current) =>
+                                current.filter((_, fileIndex) => fileIndex !== index),
+                              )
+                            }
+                            aria-label={`Hapus ${file.name} dari lampiran`}
+                          >
+                            Hapus
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {createdTimerWorklogId && (
+                    <AlertBanner
+                      tone="warning"
+                      message="Worklog sudah tersimpan, tetapi masih ada lampiran yang belum berhasil diunggah. Simpan lagi untuk mencoba ulang lampiran."
+                    />
+                  )}
+                </div>
+                <div className={`${pageStyles.fullSpan} ${pageStyles.rowGap}`}>
+                  <Button type="submit" loading={savingTimerWorklog} disabled={!timerTask}>
+                    {createdTimerWorklogId
+                      ? 'Coba Unggah Lampiran Lagi'
+                      : pendingTimerDuration === null
+                        ? 'Selesaikan & Simpan Worklog'
+                        : 'Simpan Worklog'}
+                  </Button>
+                </div>
+              </div>
+            </form>
+          )}
+        </section>
       )}
 
       {/* Week Navigation Bar */}
@@ -698,6 +1169,7 @@ export default function TimesheetWorkspacePage() {
                                     <div style={{ minWidth: 0 }}>
                                       <Link
                                         to={`/tasks/${task.id}`}
+                                        state={taskDetailState}
                                         style={{ fontWeight: 600, color: 'var(--color-text)', fontSize: 13 }}
                                       >
                                         {task.title}
@@ -708,7 +1180,7 @@ export default function TimesheetWorkspacePage() {
                                     </div>
                                     <button
                                       type="button"
-                                      onClick={() => startTimer(task)}
+                                      onClick={() => handleStartTimer(task)}
                                       title="Mulai timer pada task ini"
                                       style={{
                                         color: 'var(--color-primary)',
@@ -811,7 +1283,7 @@ export default function TimesheetWorkspacePage() {
                   </div>
                   <StatusBadge status={w.approval_status} type="worklog" />
                 </div>
-                <Link to={`/tasks/${w.task_id}`} style={{ fontWeight: 600 }}>
+                <Link to={`/tasks/${w.task_id}`} state={taskDetailState} style={{ fontWeight: 600 }}>
                   {w.task?.title || '-'}
                 </Link>
                 <p style={{ fontSize: 13 }}>{w.description}</p>
@@ -903,7 +1375,26 @@ export default function TimesheetWorkspacePage() {
             {STATUS_GROUP_ORDER.map((colStatus) => {
               const colTasks = tasks.filter((t) => t.status === colStatus)
               return (
-                <div key={colStatus} className={styles.boardCol}>
+                <div
+                  key={colStatus}
+                  className={styles.boardCol}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    e.dataTransfer.dropEffect = 'move'
+                    e.currentTarget.style.backgroundColor = 'rgba(108,63,153,0.08)'
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget)) {
+                      e.currentTarget.style.backgroundColor = ''
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    e.currentTarget.style.backgroundColor = ''
+                    const taskId = e.dataTransfer.getData('text/task-id')
+                    changeBoardTaskStatus(tasks.find((item) => item.id === taskId), colStatus)
+                  }}
+                >
                   <div className={styles.boardColHeader}>
                     <StatusBadge status={colStatus} />
                     <span style={{ color: 'var(--color-text-secondary)' }}>
@@ -914,12 +1405,20 @@ export default function TimesheetWorkspacePage() {
                   {colTasks.map((t) => {
                     const mins = t.actual_minutes ?? t.actual_duration_minutes ?? 0
                     return (
-                      <div key={t.id} className={styles.boardCard}>
+                      <div
+                        key={t.id}
+                        className={styles.boardCard}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/task-id', t.id)
+                          e.dataTransfer.effectAllowed = 'move'
+                        }}
+                      >
                         <div className={pageStyles.rowBetween}>
                           <PriorityBadge priority={t.priority} />
                           <button
                             type="button"
-                            onClick={() => startTimer(t)}
+                            onClick={() => handleStartTimer(t)}
                             title="Mulai timer"
                             style={{ color: 'var(--color-primary)' }}
                           >
@@ -929,6 +1428,7 @@ export default function TimesheetWorkspacePage() {
 
                         <Link
                           to={`/tasks/${t.id}`}
+                          state={taskDetailState}
                           style={{ fontWeight: 600, fontSize: 13, color: 'var(--color-text)' }}
                         >
                           {t.title}
@@ -977,6 +1477,19 @@ export default function TimesheetWorkspacePage() {
                             Approve
                           </Button>
                         )}
+
+                        <select
+                          className={styles.mobileStatusSelect}
+                          aria-label={`Ubah status ${t.title}`}
+                          value={t.status}
+                          onChange={(e) => changeBoardTaskStatus(t, e.target.value)}
+                        >
+                          {Object.entries(TASK_STATUS_META).map(([key, item]) => (
+                            <option key={key} value={key}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     )
                   })}
@@ -1139,12 +1652,7 @@ export default function TimesheetWorkspacePage() {
             type="number"
             min={0}
             max={100}
-            disabled={progressFromSubtasks}
-            hint={
-              progressFromSubtasks
-                ? 'Dihitung otomatis dari subtask yang selesai'
-                : undefined
-            }
+            hint="Dihitung dari checklist subtask dan dapat disesuaikan manual"
             value={logForm.progress_percent}
             onChange={(e) => setLogForm((f) => ({ ...f, progress_percent: e.target.value }))}
             required
@@ -1203,9 +1711,8 @@ export default function TimesheetWorkspacePage() {
                 key={t.id}
                 type="button"
                 onClick={() => {
-                  startTimer(t)
+                  handleStartTimer(t)
                   setTimerPickerOpen(false)
-                  toast.info(`Timer dimulai: ${t.title}`)
                 }}
                 style={{
                   textAlign: 'left',

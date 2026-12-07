@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAuth } from './authContext'
 import { TimerContext } from './timerContext'
 
 const TIMER_KEY = 'timesheet_active_timer'
@@ -20,28 +21,59 @@ function saveTimer(val) {
   }
 }
 
+/**
+ * Timer dipisah per sesi user (key = id_nik). Saat logout/login, komponen
+ * di-remount sehingga timer milik akun sebelumnya tidak terbawa.
+ */
 export function TimerProvider({ children }) {
-  const [timer, setTimer] = useState(() => readSavedTimer())
+  const { user } = useAuth()
+  const ownerId = user?.id_nik || null
+  return (
+    <TimerSessionProvider key={ownerId || 'guest'} ownerId={ownerId}>
+      {children}
+    </TimerSessionProvider>
+  )
+}
+
+function TimerSessionProvider({ ownerId, children }) {
+  const [timer, setTimer] = useState(() => {
+    const saved = readSavedTimer()
+    if (!saved) return null
+    if (ownerId && saved.ownerId === ownerId) return saved
+    saveTimer(null)
+    return null
+  })
   const [nowMs, setNowMs] = useState(() => Date.now())
 
+  const activeTimer =
+    timer && ownerId && timer.ownerId === ownerId ? timer : null
+
   useEffect(() => {
-    if (!timer || timer.paused) return undefined
+    if (timer && !activeTimer) {
+      saveTimer(null)
+    }
+  }, [timer, activeTimer])
+
+  useEffect(() => {
+    if (!activeTimer || activeTimer.paused) return undefined
     const id = setInterval(() => {
       setNowMs(Date.now())
     }, 1000)
     return () => clearInterval(id)
-  }, [timer])
+  }, [activeTimer])
 
-  const elapsedSeconds = timer
-    ? timer.accumulatedSeconds +
-      (timer.paused || !timer.startedAt
+  const elapsedSeconds = activeTimer
+    ? activeTimer.accumulatedSeconds +
+      (activeTimer.paused || !activeTimer.startedAt
         ? 0
-        : Math.max(0, Math.floor((nowMs - timer.startedAt) / 1000)))
+        : Math.max(0, Math.floor((nowMs - activeTimer.startedAt) / 1000)))
     : 0
 
   const startTimer = useCallback((task) => {
+    if (!ownerId) return
     const now = Date.now()
     const next = {
+      ownerId,
       taskId: task.id,
       taskTitle: task.title,
       projectName: task.project?.name || '',
@@ -52,7 +84,7 @@ export function TimerProvider({ children }) {
     saveTimer(next)
     setNowMs(now)
     setTimer(next)
-  }, [])
+  }, [ownerId])
 
   const togglePause = useCallback(() => {
     setTimer((prev) => {
@@ -80,11 +112,13 @@ export function TimerProvider({ children }) {
 
   const stopTimer = useCallback(() => {
     const minutes = Math.max(1, Math.round(elapsedSeconds / 60))
-    const snapshot = timer ? { ...timer, durationMinutes: minutes } : null
+    const snapshot = activeTimer
+      ? { ...activeTimer, durationMinutes: minutes }
+      : null
     saveTimer(null)
     setTimer(null)
     return snapshot
-  }, [elapsedSeconds, timer])
+  }, [elapsedSeconds, activeTimer])
 
   const discardTimer = useCallback(() => {
     saveTimer(null)
@@ -94,7 +128,7 @@ export function TimerProvider({ children }) {
   return (
     <TimerContext.Provider
       value={{
-        timer,
+        timer: activeTimer,
         elapsedSeconds,
         startTimer,
         togglePause,

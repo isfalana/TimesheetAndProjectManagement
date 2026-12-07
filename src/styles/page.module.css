@@ -167,4 +167,48 @@
   .formGrid {
     grid-template-columns: 1fr;
   }
+
+  .pageTitle {
+    font-size: var(--font-size-2xl);
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    gap: var(--space-4);
+  }
+
+  .pageHeader {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .headerActions {
+    width: 100%;
+  }
+
+  .headerActions > * {
+    flex: 1;
+  }
+
+  .filterBar {
+    grid-template-columns: 1fr;
+    padding: var(--space-3);
+  }
+
+  .tabBar {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 6px;
+  }
+
+  .tabBtn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .itemCard {
+    padding: var(--space-3);
+  }
 }
