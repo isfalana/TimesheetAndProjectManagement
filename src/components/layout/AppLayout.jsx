@@ -13,6 +13,7 @@ import {
   Folder,
   FolderKanban,
   Home,
+  KeyRound,
   LayoutGrid,
   LayoutTemplate,
   ListTodo,
@@ -40,7 +41,7 @@ import {
   taskService,
   unitService,
 } from '@/services/api'
-import { Avatar, Button } from '@/components/ui'
+import { Avatar, ConfirmDialog } from '@/components/ui'
 import styles from './AppLayout.module.css'
 
 const UNIT_COLORS = ['#6C3F99', '#2563EB', '#D97706', '#059669', '#DB2777']
@@ -50,6 +51,10 @@ export default function AppLayout() {
   const { timer, elapsedSeconds } = useTimer()
   const navigate = useNavigate()
   const location = useLocation()
+  const taskDetailState = {
+    from: location.pathname + location.search,
+    fromLabel: 'Kembali',
+  }
 
   const [spacesOpen, setSpacesOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
@@ -58,6 +63,10 @@ export default function AppLayout() {
   const [moreTop, setMoreTop] = useState(0)
   const moreButtonRef = useRef(null)
   const [notifOpen, setNotifOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+  const accountRef = useRef(null)
 
   // Spaces tree state (Units -> Projects -> Tasks)
   const [units, setUnits] = useState([])
@@ -125,6 +134,17 @@ export default function AppLayout() {
     }
   }, [loadWorkspaceTree, loadNotifications])
 
+  useEffect(() => {
+    if (!accountOpen) return undefined
+    const handlePointerDown = (event) => {
+      if (accountRef.current && !accountRef.current.contains(event.target)) {
+        setAccountOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    return () => document.removeEventListener('mousedown', handlePointerDown)
+  }, [accountOpen])
+
   const visibleUnits = useMemo(() => {
     if (roleName === ROLES.ADMIN) return units
     return units.filter((u) => u.id_unit === user?.id_unit)
@@ -173,16 +193,27 @@ export default function AppLayout() {
       }
       setNotifOpen(false)
       if (notif.entity_type === 'task' && notif.entity_id) {
-        navigate(`/tasks/${notif.entity_id}`)
+        navigate(`/tasks/${notif.entity_id}`, { state: taskDetailState })
       }
     } catch {
       setNotifOpen(false)
     }
   }
 
+  const requestLogout = () => {
+    setAccountOpen(false)
+    setLogoutConfirmOpen(true)
+  }
+
   const handleLogout = async () => {
-    await logout()
-    navigate('/login', { replace: true })
+    setLoggingOut(true)
+    try {
+      await logout()
+      setLogoutConfirmOpen(false)
+      navigate('/login', { replace: true })
+    } finally {
+      setLoggingOut(false)
+    }
   }
 
   const hideRightPanel =
@@ -293,7 +324,7 @@ export default function AppLayout() {
           <button
             type="button"
             className={styles.railItem}
-            onClick={handleLogout}
+            onClick={requestLogout}
             title="Keluar"
           >
             <LogOut size={16} />
@@ -316,23 +347,16 @@ export default function AppLayout() {
               <LayoutTemplate size={15} /> Template Aktivitas
             </Link>
           )}
-          {(roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT) && (
+          {roleName === ROLES.ADMIN && (
             <Link
-              to={roleName === ROLES.ADMIN ? '/master' : '/users'}
+              to="/master"
               className={styles.moreItem}
               onClick={() => setMoreOpen(false)}
             >
-              {roleName === ROLES.ADMIN ? (
-                <>
-                  <Database size={15} /> Master Data
-                </>
-              ) : (
-                <>
-                  <Users size={15} /> Anggota Unit
-                </>
-              )}
+              <Database size={15} /> Master Data
             </Link>
           )}
+
           {roleName === ROLES.ADMIN && (
             <Link to="/settings" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
               <Settings size={15} /> Pengaturan Sistem
@@ -359,7 +383,7 @@ export default function AppLayout() {
             {/* Spaces Tree: Unit -> Project -> Task */}
             <div>
               <div className={styles.sectionHeader}>
-                <span>Spaces</span>
+                <span>Unit</span>
                 <Link to="/spaces" title="Lihat semua unit" style={{ color: 'inherit' }}>
                   <LayoutGrid size={13} />
                 </Link>
@@ -491,6 +515,7 @@ export default function AppLayout() {
                                   <Link
                                     key={t.id}
                                     to={`/tasks/${t.id}`}
+                                    state={taskDetailState}
                                     onClick={() => setMobileSpacesOpen(false)}
                                     className={styles.taskTreeRow}
                                   >
@@ -539,7 +564,7 @@ export default function AppLayout() {
               type="button"
               className={[styles.iconBtn, styles.mobileMenuBtn].join(' ')}
               onClick={() => setMobileSpacesOpen((o) => !o)}
-              aria-label="Menu Spaces"
+              aria-label="Menu Unit"
             >
               <Menu size={18} />
             </button>
@@ -547,7 +572,7 @@ export default function AppLayout() {
               type="button"
               className={styles.iconBtn}
               onClick={() => setSpacesOpen((o) => !o)}
-              title={spacesOpen ? 'Sembunyikan Spaces' : 'Tampilkan Spaces'}
+              title={spacesOpen ? 'Sembunyikan Unit' : 'Tampilkan Unit'}
             >
               {spacesOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
             </button>
@@ -579,6 +604,9 @@ export default function AppLayout() {
                     <Link
                       key={item.id}
                       to={item.to}
+                      state={
+                        item.to.startsWith('/tasks/') ? taskDetailState : undefined
+                      }
                       className={styles.searchItem}
                       onClick={() => {
                         setSearchQuery('')
@@ -629,9 +657,50 @@ export default function AppLayout() {
               </button>
             )}
 
-            <Link to="/profile" title={user?.nama_karyawan}>
-              <Avatar name={user?.nama_karyawan} size={32} />
-            </Link>
+            <div className={styles.accountWrap} ref={accountRef}>
+              <button
+                type="button"
+                className={styles.avatarButton}
+                onClick={() => setAccountOpen((open) => !open)}
+                aria-label="Menu akun"
+                aria-expanded={accountOpen}
+              >
+                <Avatar name={user?.nama_karyawan} size={32} />
+              </button>
+
+              {accountOpen && (
+                <div className={styles.accountPopover}>
+                  <div className={styles.accountHeader}>
+                    <strong>{user?.nama_karyawan}</strong>
+                    <span>
+                      {ROLE_LABELS[roleName] || roleName}
+                      {user?.unit?.nama_unit ? ` · ${user.unit.nama_unit}` : ''}
+                    </span>
+                  </div>
+                  <Link
+                    to="/profile"
+                    className={styles.accountItem}
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <User size={15} /> Profil Saya
+                  </Link>
+                  <Link
+                    to="/profile#ubah-kata-sandi"
+                    className={styles.accountItem}
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <KeyRound size={15} /> Ubah Kata Sandi
+                  </Link>
+                  <button
+                    type="button"
+                    className={styles.accountItem}
+                    onClick={requestLogout}
+                  >
+                    <LogOut size={15} /> Keluar
+                  </button>
+                </div>
+              )}
+            </div>
 
             {notifOpen && (
               <div className={styles.notifPopover}>
@@ -726,14 +795,6 @@ export default function AppLayout() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: 8 }}>
-                <Link to="/timesheet" style={{ flex: 1 }}>
-                  <Button size="sm" fullWidth>
-                    <Clock size={14} /> Timesheet
-                  </Button>
-                </Link>
-              </div>
-
               <div className={styles.contextTabs}>
                 <button
                   type="button"
@@ -805,7 +866,12 @@ export default function AppLayout() {
                     </span>
                   ) : (
                     myOpenTasks.map((t) => (
-                      <Link key={t.id} to={`/tasks/${t.id}`} className={styles.priorityRow}>
+                      <Link
+                        key={t.id}
+                        to={`/tasks/${t.id}`}
+                        state={taskDetailState}
+                        className={styles.priorityRow}
+                      >
                         <div style={{ minWidth: 0 }}>
                           <div
                             style={{
@@ -840,6 +906,7 @@ export default function AppLayout() {
                     <Link
                       key={item.id}
                       to={`/tasks/${item.id}`}
+                      state={taskDetailState}
                       className={styles.priorityRow}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
@@ -870,6 +937,16 @@ export default function AppLayout() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={logoutConfirmOpen}
+        onClose={() => setLogoutConfirmOpen(false)}
+        onConfirm={handleLogout}
+        loading={loggingOut}
+        title="Keluar dari Aplikasi"
+        message="Apakah Anda yakin ingin keluar? Anda perlu masuk kembali untuk melanjutkan pekerjaan."
+        confirmLabel="Ya, Keluar"
+      />
     </div>
   )
 }

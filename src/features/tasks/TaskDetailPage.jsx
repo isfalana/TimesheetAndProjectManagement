@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   Check,
   Clock,
   Download,
-  MessageSquarePlus,
   Paperclip,
   Pencil,
   Plus,
@@ -16,7 +15,6 @@ import { useAuth } from '@/app/providers/authContext'
 import { ROLES } from '@/constants/roles'
 import {
   ALLOWED_TASK_TRANSITIONS,
-  COMMENT_TYPE_META,
   PRIORITY,
   PRIORITY_META,
   TASK_STATUS,
@@ -31,6 +29,7 @@ import {
   formatTimerHMS,
   getTodayDateInput,
 } from '@/lib/format'
+import { computeSubtaskProgress } from '@/lib/taskProgress'
 import { useTimer } from '@/app/providers/timerContext'
 import { taskService, userService, worklogService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
@@ -64,9 +63,14 @@ const EMPTY_EDIT_FORM = {
 export default function TaskDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { user, roleName } = useAuth()
   const { timer, elapsedSeconds } = useTimer()
   const toast = useToast()
+  const backTo = location.state?.from || '/tasks'
+  const backLabel =
+    location.state?.fromLabel ||
+    (backTo.startsWith('/tasks') ? 'Kembali ke Daftar Task' : 'Kembali')
 
   const [task, setTask] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -88,11 +92,6 @@ export default function TaskDetailPage() {
   })
   const [savingWorklog, setSavingWorklog] = useState(false)
   const [worklogWarnings, setWorklogWarnings] = useState([])
-
-  // Comment
-  const [commentType, setCommentType] = useState('NOTE')
-  const [commentText, setCommentText] = useState('')
-  const [savingComment, setSavingComment] = useState(false)
 
   // Attachment
   const [uploading, setUploading] = useState(false)
@@ -320,6 +319,19 @@ export default function TaskDetailPage() {
       await taskService.updateSubtask(task.id, sub.id, {
         is_completed: !sub.is_completed,
       })
+      const updated = await taskService.getById(task.id)
+      const computedProgress = computeSubtaskProgress(updated.subtasks)
+      // Simpan progres hasil checklist lewat PATCH task (endpoint yang tersedia).
+      if (
+        computedProgress !== null &&
+        computedProgress !== Number(updated.progress_percent ?? 0)
+      ) {
+        try {
+          await taskService.update(task.id, { progress_percent: computedProgress })
+        } catch {
+          // Bila gagal, biarkan progres lama tampil; pengguna masih bisa menyesuaikan manual.
+        }
+      }
       loadTask()
     } catch (err) {
       toast.error(err.userMessage)
@@ -368,25 +380,6 @@ export default function TaskDetailPage() {
       toast.error(err.userMessage)
     } finally {
       setSavingWorklog(false)
-    }
-  }
-
-  const handleAddComment = async (e) => {
-    e.preventDefault()
-    if (!commentText.trim()) return
-    setSavingComment(true)
-    try {
-      await taskService.addComment(task.id, {
-        comment_type: commentType,
-        content: commentText.trim(),
-      })
-      setCommentText('')
-      toast.success('Catatan berhasil ditambahkan')
-      loadTask()
-    } catch (err) {
-      toast.error(err.userMessage)
-    } finally {
-      setSavingComment(false)
     }
   }
 
@@ -450,7 +443,7 @@ export default function TaskDetailPage() {
       if (timer.taskId !== task.id) {
         toast.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan dulu di Timesheet.`)
       } else {
-        navigate('/timesheet')
+        navigate('/timesheet', { state: { startTimerTaskId: task.id } })
       }
       return
     }
@@ -471,7 +464,7 @@ export default function TaskDetailPage() {
       <div className={pageStyles.pageHeader}>
         <div>
           <Link
-            to="/tasks"
+            to={backTo}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -480,7 +473,7 @@ export default function TaskDetailPage() {
               marginBottom: 8,
             }}
           >
-            <ArrowLeft size={15} /> Kembali ke Daftar Task
+            <ArrowLeft size={15} /> {backLabel}
           </Link>
           <h1 className={pageStyles.pageTitle}>{task.title}</h1>
           <div className={pageStyles.rowGap} style={{ marginTop: 8 }}>
@@ -614,7 +607,7 @@ export default function TaskDetailPage() {
             title="Daftar Subtask / Tindak Lanjut"
             subtitle={
               hasSubtasks
-                ? `${completedSubtasks} dari ${task.subtasks.length} selesai · progres task dihitung otomatis`
+                ? `${completedSubtasks} dari ${task.subtasks.length} selesai · progres otomatis, dapat disesuaikan manual`
                 : 'Opsional: tambahkan langkah kerja, lalu centang saat selesai'
             }
           >
@@ -687,8 +680,19 @@ export default function TaskDetailPage() {
           {!isLockedForStaff && (
             <Card
               title="Catat Worklog Harian pada Task Ini"
-              subtitle="Task tetap sama lintas hari — tambahkan catatan harian di sini tanpa membuat task baru"
+              subtitle="Pencatatan manual tanpa timer. Worklog ini masuk ke riwayat task yang sama dengan catatan dari Timesheet."
             >
+              {timer?.taskId === task.id && (
+                <AlertBanner
+                  tone="info"
+                  message={
+                    <span>
+                      Timer task ini sedang berjalan. Untuk menyimpan sesi timer, gunakan panel worklog di{' '}
+                      <Link to="/timesheet">Timesheet</Link> agar durasinya tercatat otomatis.
+                    </span>
+                  }
+                />
+              )}
               {worklogWarnings.map((w, i) => (
                 <div key={i} style={{ marginBottom: 'var(--space-3)' }}>
                   <AlertBanner tone="warning" message={w} />
@@ -721,8 +725,9 @@ export default function TaskDetailPage() {
                   min={0}
                   max={100}
                   value={worklogForm.progress_percent}
-                  disabled={hasSubtasks}
-                  hint={hasSubtasks ? 'Dihitung otomatis dari subtask yang selesai' : undefined}
+                  hint={hasSubtasks
+                    ? 'Dihitung dari checklist subtask dan dapat disesuaikan manual'
+                    : undefined}
                   onChange={(e) =>
                     setWorklogForm((f) => ({ ...f, progress_percent: e.target.value }))
                   }
@@ -749,8 +754,9 @@ export default function TaskDetailPage() {
                 </div>
                 <div className={pageStyles.fullSpan}>
                   <Textarea
-                    label="Kendala / Catatan"
-                    placeholder="Opsional: kendala yang dihadapi..."
+                    label="Kendala Hari Ini"
+                    placeholder="Opsional: kendala yang dihadapi hari ini..."
+                    hint="Cukup dicatat di sini. Tidak perlu mengisi form catatan terpisah."
                     value={worklogForm.obstacles}
                     onChange={(e) =>
                       setWorklogForm((f) => ({ ...f, obstacles: e.target.value }))
@@ -850,6 +856,19 @@ export default function TaskDetailPage() {
                         Kendala: {w.obstacles}
                       </p>
                     )}
+                    {w.review_note && (
+                      <div
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 'var(--radius-md)',
+                          backgroundColor: 'var(--color-primary-tint)',
+                          fontSize: 'var(--font-size-xs)',
+                        }}
+                      >
+                        <strong>Catatan review:</strong> {w.review_note}
+                        {w.reviewer?.nama_karyawan && ` — ${w.reviewer.nama_karyawan}`}
+                      </div>
+                    )}
                     {w.next_reminder && (
                       <p className={pageStyles.muted}>Pengingat: {w.next_reminder}</p>
                     )}
@@ -938,9 +957,13 @@ export default function TaskDetailPage() {
             )}
           </Card>
 
-          <Card title="Catatan, Kendala & Review">
+          <Card title="Riwayat Catatan & Review">
             <div className={pageStyles.stack}>
-              {(!task.comments || task.comments.length === 0) ? (
+              <p className={pageStyles.muted}>
+                Kendala harian cukup dicatat pada form worklog di atas. Bagian ini
+                menampilkan jejak catatan dan review yang dibuat saat status task berubah.
+              </p>
+              {!task.comments || task.comments.length === 0 ? (
                 <p className={pageStyles.muted}>Belum ada catatan.</p>
               ) : (
                 task.comments.map((c) => (
@@ -963,28 +986,6 @@ export default function TaskDetailPage() {
                   </div>
                 ))
               )}
-
-              <form onSubmit={handleAddComment} className={pageStyles.stack}>
-                <Select
-                  label="Tipe Catatan"
-                  value={commentType}
-                  onChange={(e) => setCommentType(e.target.value)}
-                >
-                  {Object.entries(COMMENT_TYPE_META).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v.label}
-                    </option>
-                  ))}
-                </Select>
-                <Textarea
-                  placeholder="Tulis catatan atau kendala..."
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                />
-                <Button type="submit" size="sm" loading={savingComment}>
-                  <MessageSquarePlus size={15} /> Tambah Catatan
-                </Button>
-              </form>
             </div>
           </Card>
 
@@ -1188,8 +1189,9 @@ export default function TaskDetailPage() {
             min={0}
             max={100}
             value={statusProgress}
-            disabled={hasSubtasks}
-            hint={hasSubtasks ? 'Dihitung otomatis dari subtask yang selesai' : undefined}
+            hint={hasSubtasks
+              ? 'Dihitung dari checklist subtask dan dapat disesuaikan manual'
+              : undefined}
             onChange={(e) => setStatusProgress(e.target.value)}
           />
           <Textarea

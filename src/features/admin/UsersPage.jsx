@@ -3,6 +3,7 @@ import { Edit2, KeyRound, Plus, Search } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLE_LABELS, ROLES } from '@/constants/roles'
 import { formatDateTime } from '@/lib/format'
+import { PASSWORD_REQUIREMENT_TEXT, validatePassword } from '@/lib/password'
 import { roleService, unitService, userService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
 import {
@@ -117,6 +118,13 @@ export default function UsersPage() {
 
   const handleSave = async (e) => {
     e.preventDefault()
+    if (!editing) {
+      const validation = validatePassword(form.password)
+      if (!validation.valid) {
+        toast.error(validation.message)
+        return
+      }
+    }
     setSaving(true)
     try {
       if (editing) {
@@ -151,6 +159,11 @@ export default function UsersPage() {
   const handleResetPassword = async (e) => {
     e.preventDefault()
     if (!resetModal.user) return
+    const validation = validatePassword(newPassword)
+    if (!validation.valid) {
+      toast.error(validation.message)
+      return
+    }
     setResetting(true)
     try {
       await userService.resetPassword(resetModal.user.id_nik, newPassword)
@@ -365,7 +378,7 @@ export default function UsersPage() {
             <Input
               label="Kata Sandi Awal"
               type="password"
-              hint="Minimal 8 karakter"
+              hint={PASSWORD_REQUIREMENT_TEXT}
               value={form.password}
               onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
               required
@@ -414,7 +427,7 @@ export default function UsersPage() {
           <Input
             label="Kata Sandi Baru"
             type="password"
-            hint="Minimal 8 karakter"
+            hint={PASSWORD_REQUIREMENT_TEXT}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             required

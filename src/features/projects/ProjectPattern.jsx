@@ -18,7 +18,6 @@ export function PatternCards({ value, onChange }) {
               .join(' ')}
             onClick={() => onChange(key)}
           >
-            <span className={styles.patternIcon}>{meta.icon}</span>
             <span className={styles.patternBody}>
               <strong>{meta.name}</strong>
               <span>{meta.description}</span>
@@ -37,8 +36,8 @@ export function PatternCards({ value, onChange }) {
 export function PatternSegmented({ value, onChange }) {
   const options = [
     { key: '', label: 'Semua' },
-    { key: WORK_MODE.PROJECT, label: `${PATTERN_META[WORK_MODE.PROJECT].icon} Proyek` },
-    { key: WORK_MODE.ROUTINE, label: `${PATTERN_META[WORK_MODE.ROUTINE].icon} Rutin` },
+    { key: WORK_MODE.PROJECT, label: 'Proyek' },
+    { key: WORK_MODE.ROUTINE, label: 'Rutin' },
   ]
   return (
     <div className={styles.segmented} role="group" aria-label="Filter pola kerja">

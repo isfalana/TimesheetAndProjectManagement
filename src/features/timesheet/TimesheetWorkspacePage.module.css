@@ -95,6 +95,18 @@
   flex-wrap: wrap;
 }
 
+.timerPanel {
+  overflow: hidden;
+  background-color: #fff;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-lg);
+}
+
+.timerPanel .timerBanner {
+  border: 0;
+  border-radius: 0;
+}
+
 .timerLeft {
   display: flex;
   align-items: center;
@@ -118,27 +130,108 @@
   gap: 12px;
 }
 
+.timerExpandBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background-color: #ffffff;
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-accent);
+}
+
+.timerExpandIconOpen {
+  transform: rotate(180deg);
+}
+
+.timerWorklogForm {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+}
+
+.timerFormHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.timerSubtasks {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background-color: var(--color-background);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+}
+
+.timerSectionLabel {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.timerSubtaskRow,
+.timerSubmitOption {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.timerSubtaskCompleted {
+  color: var(--color-text-secondary);
+  text-decoration: line-through;
+}
+
+.timerAttachmentPicker {
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.timerAttachmentPicker input {
+  display: none;
+}
+
+.timerAttachmentList {
+  display: grid;
+  gap: 5px;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-xs);
+}
+
+.timerAttachmentList li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.timerAttachmentList button {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
 .timerClock {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 22px;
   font-weight: 700;
   color: var(--color-text);
   letter-spacing: 0.04em;
-}
-
-.stopBtn {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background-color: var(--color-error);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.stopBtn:hover {
-  background-color: #b91c1c;
 }
 
 .pauseBtn {
@@ -405,5 +498,109 @@
 @media (max-width: 900px) {
   .kpiStrip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.boardCard[draggable="true"] {
+  cursor: grab;
+}
+
+.boardCard[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.boardCol {
+  transition: background-color var(--transition-fast);
+}
+
+@media (max-width: 1200px) {
+  .boardGrid {
+    grid-template-columns: repeat(3, minmax(240px, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .weekControls {
+    flex-wrap: wrap;
+  }
+
+  .filterGroup {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .filterSelect {
+    flex: 1;
+    min-width: 140px;
+  }
+
+  .gridTable {
+    min-width: 860px;
+  }
+
+  .boardGrid {
+    grid-template-columns: repeat(2, minmax(260px, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .title {
+    font-size: 18px;
+  }
+
+  .viewTabsRow {
+    align-items: stretch;
+  }
+
+  .viewTabs {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .viewTab {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .timerBanner {
+    padding: 10px 12px;
+  }
+
+  .timerRight {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .kpiStrip {
+    grid-template-columns: 1fr;
+  }
+
+  .boardGrid {
+    grid-template-columns: minmax(280px, 85vw);
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(280px, 85vw);
+    overflow-x: auto;
+  }
+
+  .boardCol {
+    min-height: 280px;
+  }
+}
+
+.mobileStatusSelect {
+  display: none;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: #ffffff;
+  font-size: 12px;
+  color: var(--color-text);
+}
+
+@media (max-width: 640px) {
+  .mobileStatusSelect {
+    display: block;
   }
 }

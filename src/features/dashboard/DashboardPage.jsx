@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { BarChart3, RefreshCw } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLES } from '@/constants/roles'
@@ -7,7 +7,7 @@ import { formatDate, formatMinutes, getTodayDateInput } from '@/lib/format'
 import { dashboardService, projectService, unitService, userService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner } from '@/components/feedback'
 import {
-  Badge,
+  Avatar,
   Button,
   Card,
   Input,
@@ -21,6 +21,11 @@ import styles from './DashboardPage.module.css'
 
 export default function DashboardPage() {
   const { roleName } = useAuth()
+  const location = useLocation()
+  const taskDetailState = {
+    from: location.pathname + location.search,
+    fromLabel: 'Kembali ke Dashboard',
+  }
   const [date, setDate] = useState(() => getTodayDateInput())
   const [unitId, setUnitId] = useState('')
   const [projectId, setProjectId] = useState('')
@@ -33,6 +38,13 @@ export default function DashboardPage() {
   const [summary, setSummary] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  const scopedMembers = unitId
+    ? members.filter((m) => m.id_unit === unitId)
+    : members
+  const scopedProjects = unitId
+    ? projects.filter((p) => p.unit_id === unitId)
+    : projects
 
   useEffect(() => {
     const loadFilters = async () => {
@@ -114,9 +126,6 @@ export default function DashboardPage() {
           <Button variant="secondary" size="sm" onClick={loadSummary} loading={loading}>
             <RefreshCw size={14} /> Refresh
           </Button>
-          <Link to="/timesheet">
-            <Button size="sm">Buka Timesheet</Button>
-          </Link>
         </div>
       </div>
 
@@ -131,7 +140,18 @@ export default function DashboardPage() {
           <Select
             label="Unit"
             value={unitId}
-            onChange={(e) => setUnitId(e.target.value)}
+            onChange={(e) => {
+              const nextUnit = e.target.value
+              setUnitId(nextUnit)
+              if (userId) {
+                const nextMembers = nextUnit ? members.filter((m) => m.id_unit === nextUnit) : members
+                if (!nextMembers.some((m) => m.id_nik === userId)) setUserId('')
+              }
+              if (projectId) {
+                const nextProjects = nextUnit ? projects.filter((p) => p.unit_id === nextUnit) : projects
+                if (!nextProjects.some((p) => p.id === projectId)) setProjectId('')
+              }
+            }}
           >
             <option value="">Semua Unit</option>
             {units.map((u) => (
@@ -146,8 +166,8 @@ export default function DashboardPage() {
           value={projectId}
           onChange={(e) => setProjectId(e.target.value)}
         >
-          <option value="">Semua Project</option>
-          {projects.map((p) => (
+          <option value="">{unitId ? 'Semua Project Unit' : 'Semua Project'}</option>
+          {scopedProjects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
@@ -159,8 +179,8 @@ export default function DashboardPage() {
             value={userId}
             onChange={(e) => setUserId(e.target.value)}
           >
-            <option value="">Semua Anggota</option>
-            {members.map((m) => (
+            <option value="">{unitId ? 'Semua Anggota Unit' : 'Semua Anggota'}</option>
+            {scopedMembers.map((m) => (
               <option key={m.id_nik} value={m.id_nik}>
                 {m.nama_karyawan}
               </option>
@@ -274,6 +294,7 @@ export default function DashboardPage() {
                       <Link
                         key={t.id}
                         to={`/tasks/${t.id}`}
+                        state={taskDetailState}
                         className={pageStyles.itemCard}
                         style={{ textDecoration: 'none', color: 'inherit' }}
                       >
@@ -303,11 +324,17 @@ export default function DashboardPage() {
                     description="Seluruh anggota unit sudah mencatat worklog pada tanggal referensi."
                   />
                 ) : (
-                  <div className={pageStyles.rowGap}>
+                  <div className={styles.missingGrid}>
                     {missingUsers.map((m) => (
-                      <Badge key={m.id_nik} tone="warning" soft>
-                        {m.nama_karyawan} ({m.id_nik}) · {m.unit?.nama_unit || '-'}
-                      </Badge>
+                      <div key={m.id_nik} className={styles.missingItem}>
+                        <Avatar name={m.nama_karyawan} size={30} />
+                        <div className={styles.missingMeta}>
+                          <span className={styles.missingName}>{m.nama_karyawan}</span>
+                          <span className={styles.missingUnit}>
+                            {m.unit?.nama_unit || '-'}
+                          </span>
+                        </div>
+                      </div>
                     ))}
                   </div>
                 )}

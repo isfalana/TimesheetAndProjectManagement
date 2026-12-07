@@ -26,12 +26,7 @@ import {
 import pageStyles from '@/styles/page.module.css'
 import TemplateStepModal from './TemplateStepModal'
 import { PatternCards, PatternSegmented } from './ProjectPattern'
-import {
-  PATTERN_META,
-  isRoutinePattern,
-  normalizePattern,
-  patternMeta,
-} from './patternMeta'
+import { isRoutinePattern, normalizePattern, patternMeta } from './patternMeta'
 import patternStyles from './ProjectPattern.module.css'
 
 const EMPTY_FORM = {
@@ -293,7 +288,7 @@ export default function ProjectsPage() {
                     <div className={pageStyles.rowBetween}>
                       <StatusBadge status={p.status} type="project" />
                       <Badge tone={isRoutine ? 'info' : 'primary'} soft>
-                        {meta.icon} {meta.shortLabel}
+                        {meta.shortLabel}
                       </Badge>
                     </div>
 
@@ -328,7 +323,7 @@ export default function ProjectsPage() {
                             )}
                           </span>
                           <span className={pageStyles.muted}>
-                            {PATTERN_META.ROUTINE.icon} Tanpa deadline
+                            Tanpa deadline
                           </span>
                         </>
                       ) : (
@@ -445,7 +440,7 @@ export default function ProjectsPage() {
                 Pola Kerja
               </span>
               <Badge tone={isRoutinePattern(form.project_type) ? 'info' : 'primary'} soft>
-                {patternMeta(form.project_type).icon} {patternMeta(form.project_type).name}
+                {patternMeta(form.project_type).name}
               </Badge>
               <p className={patternStyles.patternHint} style={{ marginTop: 6 }}>
                 Pola kerja tidak dapat diubah setelah project dibuat.

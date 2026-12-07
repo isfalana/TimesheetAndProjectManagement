@@ -37,7 +37,7 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
     setError('')
     try {
       const reqs = [
-        templateService.list({ include_global: 1, limit: 100, ...(unitId ? { unit_id: unitId } : {}) }),
+        templateService.list({ include_global: true, limit: 100, ...(unitId ? { unit_id: unitId } : {}) }),
       ]
       if (!isStaff) {
         reqs.push(userService.list({ limit: 100, is_active: true, ...(unitId ? { unit_id: unitId } : {}) }))

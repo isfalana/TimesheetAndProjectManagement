@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useOutletContext, useParams } from 'react-router-dom'
+import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import {
   CheckCircle2,
   Folder,
@@ -12,11 +12,13 @@ import {
 import { useAuth } from '@/app/providers/authContext'
 import { ROLES } from '@/constants/roles'
 import {
+  ALLOWED_TASK_TRANSITIONS,
   PRIORITY,
   PRIORITY_META,
   PROJECT_STATUS,
   PROJECT_STATUS_META,
   TASK_STATUS,
+  TASK_STATUS_META,
   WORK_MODE,
   WORK_MODE_LABELS,
 } from '@/constants/statuses'
@@ -45,13 +47,16 @@ import {
   patternMeta,
 } from '@/features/projects/patternMeta'
 import RoutineActivityPanel from './RoutineActivityPanel'
+import ProjectInsights from './ProjectInsights'
 import styles from './SpacesPage.module.css'
 
 export default function SpacesPage() {
   const { unitId, projectId } = useParams()
   const { user, roleName } = useAuth()
   const { reloadTree } = useOutletContext() || {}
+  const location = useLocation()
   const toast = useToast()
+  const taskDetailState = { from: location.pathname + location.search, fromLabel: 'Kembali' }
 
   const canManageProject = roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT
   const [tab, setTab] = useState('overview') // 'overview' | 'list' | 'board'
@@ -133,6 +138,35 @@ export default function SpacesPage() {
     const id = setTimeout(loadData, 0)
     return () => clearTimeout(id)
   }, [loadData])
+
+  const changeBoardTaskStatus = async (task, nextStatus) => {
+    if (!task || task.status === nextStatus) return
+    if (!(ALLOWED_TASK_TRANSITIONS[task.status] || []).includes(nextStatus)) {
+      toast.warning(`Perubahan status ${task.status} ke ${nextStatus} tidak diizinkan`)
+      return
+    }
+    if (nextStatus === TASK_STATUS.REVISION) {
+      toast.warning('Buka detail task untuk mengisi catatan revisi sebelum mengembalikan task')
+      return
+    }
+    try {
+      await taskService.changeStatus(task.id, {
+        status: nextStatus,
+        progress_percent: nextStatus === TASK_STATUS.APPROVED ? 100 : task.progress_percent,
+      })
+      toast.success(`Status diubah ke ${TASK_STATUS_META[nextStatus]?.label || nextStatus}`)
+      loadData()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal mengubah status task')
+    }
+  }
+
+  const handleBoardDrop = (e, nextStatus) => {
+    e.preventDefault()
+    const taskId = e.dataTransfer.getData('text/task-id')
+    if (!taskId) return
+    changeBoardTaskStatus(tasks.find((item) => item.id === taskId), nextStatus)
+  }
 
   const currentUnit = units.find((u) => u.id_unit === activeUnitId)
   const currentProject = projectId ? projects.find((p) => p.id === projectId) : null
@@ -309,7 +343,7 @@ export default function SpacesPage() {
               </h1>
               {currentProject && (
                 <Badge tone={isRoutineProject ? 'info' : 'primary'} soft>
-                  {patternMeta(currentProject.project_type).icon}{' '}
+                  
                   {patternMeta(currentProject.project_type).shortLabel}
                 </Badge>
               )}
@@ -412,18 +446,25 @@ export default function SpacesPage() {
         <LoadingSpinner label="Memuat space..." />
       ) : isRoutineProject && tab !== 'list' ? (
         /* ================= TAB AKTIVITAS (project 🔁 Rutin, B3) ================= */
-        <RoutineActivityPanel
-          project={currentProject}
-          tasks={scopedTasks}
-          emptyAction={
-            <Button size="sm" onClick={() => setTemplateProject(currentProject)}>
-              <Plus size={14} /> Tambah dari Template
-            </Button>
-          }
-        />
+        <>
+          <RoutineActivityPanel
+            project={currentProject}
+            tasks={scopedTasks}
+            emptyAction={
+              <Button size="sm" onClick={() => setTemplateProject(currentProject)}>
+                <Plus size={14} /> Tambah dari Template
+              </Button>
+            }
+          />
+
+          {currentProject && scopedTasks.length > 0 && (
+            <ProjectInsights tasks={scopedTasks} />
+          )}
+        </>
       ) : tab === 'overview' ? (
         /* ================= OVERVIEW TABLE (Pages 3 & 7) ================= */
-        <div className={styles.overviewCard}>
+        <>
+          <div className={styles.overviewCard}>
           <div style={{ overflowX: 'auto' }}>
             {currentProject ? (
               scopedTasks.length === 0 ? (
@@ -451,6 +492,7 @@ export default function SpacesPage() {
                         <td>
                           <Link
                             to={`/tasks/${t.id}`}
+                            state={taskDetailState}
                             style={{ fontWeight: 600, color: 'var(--color-text)' }}
                           >
                             {t.title}
@@ -561,7 +603,12 @@ export default function SpacesPage() {
               </strong>
             </span>
           </div>
-        </div>
+          </div>
+
+          {currentProject && scopedTasks.length > 0 && (
+            <ProjectInsights tasks={scopedTasks} />
+          )}
+        </>
       ) : tab === 'list' ? (
         /* ================= HIERARCHY LIST VIEW (Page 4) ================= */
         <div className={styles.treeBox}>
@@ -587,6 +634,7 @@ export default function SpacesPage() {
                         <div key={t.id} className={pageStyles.rowBetween}>
                           <Link
                             to={`/tasks/${t.id}`}
+                            state={taskDetailState}
                             style={{ fontSize: 13, color: 'var(--color-text)', fontWeight: 500 }}
                           >
                             {t.title}
@@ -615,25 +663,63 @@ export default function SpacesPage() {
           ].map((colStatus) => {
             const colTasks = scopedTasks.filter((t) => t.status === colStatus)
             return (
-              <div key={colStatus} className={tsStyles.boardCol}>
+              <div
+                key={colStatus}
+                className={tsStyles.boardCol}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'move'
+                  e.currentTarget.style.backgroundColor = 'rgba(108,63,153,0.08)'
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget)) {
+                    e.currentTarget.style.backgroundColor = ''
+                  }
+                }}
+                onDrop={(e) => {
+                  e.currentTarget.style.backgroundColor = ''
+                  handleBoardDrop(e, colStatus)
+                }}
+              >
                 <div className={tsStyles.boardColHeader}>
                   <StatusBadge status={colStatus} />
                   <span style={{ color: 'var(--color-text-secondary)' }}>{colTasks.length}</span>
                 </div>
                 {colTasks.map((t) => (
-                  <Link
+                  <div
                     key={t.id}
-                    to={`/tasks/${t.id}`}
                     className={tsStyles.boardCard}
-                    style={{ textDecoration: 'none', color: 'inherit' }}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/task-id', t.id)
+                      e.dataTransfer.effectAllowed = 'move'
+                    }}
                   >
                     <PriorityBadge priority={t.priority} />
-                    <strong style={{ fontSize: 13 }}>{t.title}</strong>
+                    <Link
+                      to={`/tasks/${t.id}`}
+                      state={taskDetailState}
+                      style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}
+                    >
+                      {t.title}
+                    </Link>
                     <div className={pageStyles.rowBetween}>
                       <Avatar name={t.assignee?.nama_karyawan} size={24} />
                       <span className={pageStyles.muted}>{t.progress_percent}%</span>
                     </div>
-                  </Link>
+                    <select
+                      className={tsStyles.mobileStatusSelect}
+                      aria-label={`Ubah status ${t.title}`}
+                      value={t.status}
+                      onChange={(e) => changeBoardTaskStatus(t, e.target.value)}
+                    >
+                      {Object.entries(TASK_STATUS_META).map(([key, item]) => (
+                        <option key={key} value={key}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 ))}
               </div>
             )

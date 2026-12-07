@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { CheckCircle2, Circle, Clock, Info, PencilLine } from 'lucide-react'
 import { getTodayDateInput, formatMinutes } from '@/lib/format'
+import { TASK_STATUS } from '@/constants/statuses'
 import { worklogService } from '@/services/api'
 import { AlertBanner, EmptyState } from '@/components/feedback'
 import { Avatar, Badge } from '@/components/ui'
@@ -14,6 +15,11 @@ import styles from './SpacesPage.module.css'
  * Data worklog diambil per periode project (s/d hari ini) lewat GET /worklogs.
  */
 export default function RoutineActivityPanel({ project, tasks, emptyAction }) {
+  const location = useLocation()
+  const taskDetailState = {
+    from: location.pathname + location.search,
+    fromLabel: 'Kembali',
+  }
   const [logs, setLogs] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -91,6 +97,12 @@ export default function RoutineActivityPanel({ project, tasks, emptyAction }) {
     year: 'numeric',
   })
 
+  // Task APPROVED tidak bisa menerima worklog baru (diblokir backend).
+  // Petunjuk ini membantu PIC memahami kenapa belum bisa mencatat hari ini.
+  const approvedUnlogged = tasks.filter(
+    (t) => t.status === TASK_STATUS.APPROVED && !(info.minutesByTask[t.id] > 0),
+  )
+
   if (error) {
     return <AlertBanner message={error} onRetry={loadLogs} />
   }
@@ -138,6 +150,20 @@ export default function RoutineActivityPanel({ project, tasks, emptyAction }) {
         </span>
       </div>
 
+      {approvedUnlogged.length > 0 && (
+        <AlertBanner
+          tone="warning"
+          message={
+            <span>
+              {approvedUnlogged.length} aktivitas sudah disetujui dan belum bisa dicatat hari ini.
+              Task yang sudah <strong>APPROVED</strong> dikunci oleh sistem. Minta Kepala Unit
+              membuka statusnya ke <strong>Revisi</strong> terlebih dahulu, lalu catat worklog
+              harian seperti biasa.
+            </span>
+          }
+        />
+      )}
+
       <div className={styles.activityList}>
         {tasks.map((t) => {
           const minutes = info.minutesByTask[t.id] || 0
@@ -154,7 +180,11 @@ export default function RoutineActivityPanel({ project, tasks, emptyAction }) {
               </span>
 
               <div className={styles.activityMain}>
-                <Link to={`/tasks/${t.id}`} className={styles.activityTitle}>
+                <Link
+                  to={`/tasks/${t.id}`}
+                  state={taskDetailState}
+                  className={styles.activityTitle}
+                >
                   {t.title}
                 </Link>
                 <span className={[pageStyles.muted, styles.activityAssignee].filter(Boolean).join(' ')}>
@@ -170,14 +200,20 @@ export default function RoutineActivityPanel({ project, tasks, emptyAction }) {
                     <Clock size={11} style={{ marginRight: 3, verticalAlign: -1 }} />
                     tercatat {formatMinutes(minutes)} hari ini
                   </Badge>
+                ) : t.status === TASK_STATUS.APPROVED ? (
+                  <Badge tone="warning" soft>
+                    disetujui — minta buka ke Revisi
+                  </Badge>
                 ) : (
                   <Badge tone="warning" soft>
                     belum dicatat
                   </Badge>
                 )}
-                <Link to="/timesheet" className={styles.activityAction}>
-                  <PencilLine size={12} /> Catat
-                </Link>
+                {!(t.status === TASK_STATUS.APPROVED && !logged) && (
+                  <Link to="/timesheet" className={styles.activityAction}>
+                    <PencilLine size={12} /> Catat
+                  </Link>
+                )}
               </div>
             </div>
           )

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Save } from 'lucide-react'
 import { settingService, workspaceService } from '@/services/api'
+import { PERMISSION_LABELS } from '@/constants/permissions'
 import { AlertBanner, LoadingSpinner, useToast } from '@/components/feedback'
 import { Badge, Button, Card, Input } from '@/components/ui'
 import pageStyles from '@/styles/page.module.css'
@@ -159,15 +160,15 @@ export default function SettingsPage() {
             </div>
           </Card>
 
-          <Card title="Matriks Hak Akses Role" subtitle="Daftar izin per role dari database">
+          <Card title="Matriks Hak Akses Role" subtitle="Ringkasan hak akses tiap role">
             <div className={pageStyles.stack}>
               {Object.entries(rolePerms).map(([roleKey, perms]) => (
                 <div key={roleKey}>
-                  <strong style={{ display: 'block', marginBottom: 6 }}>{roleKey}</strong>
-                  <div className={pageStyles.rowGap}>
+                  <strong style={{ display: 'block', marginBottom: 6 }}>{roleKey.replaceAll('_', ' ')}</strong>
+                  <div className={pageStyles.rowGap} style={{ flexWrap: 'wrap' }}>
                     {(Array.isArray(perms) ? perms : []).map((perm) => (
                       <Badge key={perm} tone="neutral" soft>
-                        {perm}
+                        {PERMISSION_LABELS[perm] || perm.replace(/[:_]/g, ' ')}
                       </Badge>
                     ))}
                   </div>

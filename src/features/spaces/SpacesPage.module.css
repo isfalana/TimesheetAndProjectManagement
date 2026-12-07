@@ -3,7 +3,8 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  overflow: hidden;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .overviewTable {
@@ -235,4 +236,48 @@
   background-color: var(--color-primary);
   border-radius: 999px;
   transition: width var(--transition-normal);
+}
+
+@media (max-width: 960px) {
+  .activityRow {
+    flex-wrap: wrap;
+  }
+
+  .activityRight {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 640px) {
+  .overviewTable {
+    min-width: 600px;
+  }
+
+  .activityHead,
+  .activityFoot,
+  .activityRow {
+    padding: 12px;
+  }
+
+  .activityInfo {
+    margin: 10px 12px;
+  }
+
+  .activityCompletion {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .activityTrack {
+    max-width: none;
+  }
+
+  .pillTrack {
+    min-width: 120px;
+  }
+}
+
+:global(.boardCardDraggable) {
+  cursor: grab;
 }
