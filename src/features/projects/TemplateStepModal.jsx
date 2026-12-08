@@ -7,7 +7,7 @@ import { TEMPLATE_FREQUENCY_LABELS } from '@/constants/statuses'
 import { formatMinutes } from '@/lib/format'
 import { templateService, userService } from '@/services/api'
 import { AlertBanner, useToast } from '@/components/feedback'
-import { Badge, Button, Input, Modal, Select } from '@/components/ui'
+import { Badge, Button, Input, Modal, MultiAssigneePicker } from '@/components/ui'
 import styles from './ProjectPattern.module.css'
 
 /**
@@ -26,7 +26,7 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState([])
-  const [assigneeId, setAssigneeId] = useState('')
+  const [assigneeIds, setAssigneeIds] = useState([])
   const [phase, setPhase] = useState('select') // 'select' | 'running' | 'done'
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   const [createdCount, setCreatedCount] = useState(0)
@@ -71,33 +71,35 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
 
-  const runCreate = async (ids) => {
-    if (!ids.length) return
+  const runCreate = async (pairs) => {
+    if (!pairs.length) return
     setPhase('running')
     setFailures([])
-    setProgress({ done: 0, total: ids.length })
+    setProgress({ done: 0, total: pairs.length })
 
     const failed = []
     let ok = 0
     let done = 0
 
-    for (const id of ids) {
+    for (const pair of pairs) {
       try {
-        await templateService.createTask(id, {
+        await templateService.createTask(pair.id, {
           project_id: project.id,
-          ...(assigneeId ? { assignee_id: assigneeId } : {}),
+          ...(pair.assigneeId ? { assignee_id: pair.assigneeId } : {}),
         })
         ok += 1
       } catch (err) {
-        const tpl = templates.find((t) => t.id === id)
+        const tpl = templates.find((t) => t.id === pair.id)
+        const member = members.find((m) => m.id_nik === pair.assigneeId)
         failed.push({
-          id,
-          name: tpl?.name || 'Aktivitas',
+          id: pair.id,
+          assigneeId: pair.assigneeId,
+          name: member ? `${tpl?.name || 'Aktivitas'} (${member.nama_karyawan})` : tpl?.name || 'Aktivitas',
           message: err.userMessage || 'Gagal membuat task dari template',
         })
       }
       done += 1
-      setProgress({ done, total: ids.length })
+      setProgress({ done, total: pairs.length })
     }
 
     setCreatedCount((c) => c + ok)
@@ -108,6 +110,13 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
       onCreated?.()
     }
   }
+
+  const buildPairsFromSelection = () => {
+    const targets = !isStaff && assigneeIds.length > 0 ? assigneeIds : [null]
+    return selected.flatMap((id) => targets.map((assigneeId) => ({ id, assigneeId })))
+  }
+
+  const totalToCreate = selected.length * (!isStaff && assigneeIds.length > 0 ? assigneeIds.length : 1)
 
 
   const footer = (() => {
@@ -123,7 +132,7 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
       return (
         <>
           {failures.length > 0 && (
-            <Button variant="ghost" onClick={() => runCreate(failures.map((f) => f.id))}>
+            <Button variant="ghost" onClick={() => runCreate(failures)}>
               <AlertTriangle size={14} /> Coba lagi yang gagal
             </Button>
           )}
@@ -139,9 +148,9 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
         <Button
           type="button"
           disabled={selected.length === 0}
-          onClick={() => runCreate(selected)}
+          onClick={() => runCreate(buildPairsFromSelection())}
         >
-          Buat {selected.length} Aktivitas
+          Buat {totalToCreate} Aktivitas
         </Button>
       </>
     )
@@ -230,18 +239,12 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
 
           {!isStaff && (
             <div style={{ marginTop: 'var(--space-3)' }}>
-              <Select
+              <MultiAssigneePicker
                 label="PIC untuk aktivitas di atas"
-                value={assigneeId}
-                onChange={(e) => setAssigneeId(e.target.value)}
-              >
-                <option value="">Belum ditugaskan</option>
-                {members.map((m) => (
-                  <option key={m.id_nik} value={m.id_nik}>
-                    {m.nama_karyawan}
-                  </option>
-                ))}
-              </Select>
+                members={members}
+                value={assigneeIds}
+                onChange={setAssigneeIds}
+              />
             </div>
           )}
 
@@ -296,7 +299,7 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
               </div>
               <div className={styles.failList}>
                 {failures.map((f) => (
-                  <div key={f.id} className={styles.failItem}>
+                  <div key={`${f.id}-${f.assigneeId || 'none'}`} className={styles.failItem}>
                     <XCircle size={14} style={{ color: 'var(--color-error)', flexShrink: 0, marginTop: 1 }} />
                     <span>
                       <strong>{f.name}</strong> — {f.message}

@@ -19,17 +19,19 @@ import {
   Button,
   Input,
   Modal,
+  MultiAssigneePicker,
   Pagination,
   PriorityBadge,
   Select,
   StatusBadge,
   Textarea,
 } from '@/components/ui'
+import { createTasksPerAssignee } from './createTasksPerAssignee'
 import pageStyles from '@/styles/page.module.css'
 
 const EMPTY_TASK_FORM = {
   project_id: '',
-  assignee_id: '',
+  assignee_ids: [],
   title: '',
   description: '',
   target: '',
@@ -165,7 +167,7 @@ export default function TasksPage() {
         .filter(Boolean)
         .map((title, idx) => ({ title, sort_order: idx }))
 
-      const payload = {
+      const basePayload = {
         project_id: form.project_id,
         title: form.title.trim(),
         description: form.description.trim() || null,
@@ -177,12 +179,33 @@ export default function TasksPage() {
         start_date: form.start_date || null,
         deadline: form.deadline || null,
         reminder_note: form.reminder_note.trim() || null,
-        ...(roleName !== ROLES.STAFF && form.assignee_id ? { assignee_id: form.assignee_id } : {}),
         ...(subtasks.length > 0 ? { subtasks } : {}),
       }
 
-      await taskService.create(payload)
-      toast.success('Tugas baru berhasil dibuat')
+      const { createdCount, failedIds, failedDetails } = await createTasksPerAssignee({
+        assigneeIds: roleName !== ROLES.STAFF ? form.assignee_ids : [],
+        members: eligibleMembers,
+        createOne: (assigneeId) =>
+          taskService.create({
+            ...basePayload,
+            ...(assigneeId ? { assignee_id: assigneeId } : {}),
+          }),
+      })
+
+      if (failedIds.length > 0) {
+        toast.warning(
+          `${createdCount} tugas berhasil dibuat, ${failedIds.length} gagal (${failedDetails[0].name}: ${failedDetails[0].message})`,
+        )
+        setForm((f) => ({ ...f, assignee_ids: failedIds }))
+        loadTasks()
+        return
+      }
+
+      toast.success(
+        createdCount > 1
+          ? `${createdCount} tugas berhasil dibuat (1 tugas untuk masing-masing penanggung jawab)`
+          : 'Tugas baru berhasil dibuat',
+      )
       setModalOpen(false)
       loadTasks()
     } catch (err) {
@@ -411,52 +434,52 @@ export default function TasksPage() {
               Batal
             </Button>
             <Button type="submit" form="create-task-form" loading={saving}>
-              Simpan Tugas
+              {roleName !== ROLES.STAFF && form.assignee_ids.length > 1
+                ? `Simpan ${form.assignee_ids.length} Tugas`
+                : 'Simpan Tugas'}
             </Button>
           </>
         }
       >
         <form id="create-task-form" onSubmit={handleCreateTask} className={pageStyles.formGrid}>
-          <Select
-            label="Proyek"
-            value={form.project_id}
-            onChange={(e) => {
-              const prj = projects.find((p) => p.id === e.target.value)
-              setForm((f) => ({
-                ...f,
-                project_id: e.target.value,
-                work_mode: prj?.project_type || f.work_mode,
-                assignee_id: '',
-              }))
-            }}
-            hint={
-              selectedProject && isRoutinePattern(selectedProject.project_type)
-                ? 'Proyek rutin: tugas ini bersifat tetap dan dicatat melalui worklog harian, tidak dibuat ulang setiap hari.'
-                : undefined
-            }
-            required
-          >
-            <option value="">Pilih Proyek</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.unit?.nama_unit || '-'})
-              </option>
-            ))}
-          </Select>
-
-          {roleName !== ROLES.STAFF && (
+          <div className={pageStyles.fullSpan}>
             <Select
-              label="Penanggung Jawab (PIC)"
-              value={form.assignee_id}
-              onChange={(e) => setForm((f) => ({ ...f, assignee_id: e.target.value }))}
+              label="Proyek"
+              value={form.project_id}
+              onChange={(e) => {
+                const prj = projects.find((p) => p.id === e.target.value)
+                setForm((f) => ({
+                  ...f,
+                  project_id: e.target.value,
+                  work_mode: prj?.project_type || f.work_mode,
+                  assignee_ids: [],
+                }))
+              }}
+              hint={
+                selectedProject && isRoutinePattern(selectedProject.project_type)
+                  ? 'Proyek rutin: tugas ini bersifat tetap dan dicatat melalui worklog harian, tidak dibuat ulang setiap hari.'
+                  : undefined
+              }
+              required
             >
-              <option value="">Belum ditugaskan</option>
-              {eligibleMembers.map((m) => (
-                <option key={m.id_nik} value={m.id_nik}>
-                  {m.nama_karyawan} ({m.id_nik})
+              <option value="">Pilih Proyek</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.unit?.nama_unit || '-'})
                 </option>
               ))}
             </Select>
+          </div>
+
+          {roleName !== ROLES.STAFF && (
+            <div className={pageStyles.fullSpan}>
+              <MultiAssigneePicker
+                label="Penanggung Jawab (PIC)"
+                members={eligibleMembers}
+                value={form.assignee_ids}
+                onChange={(ids) => setForm((f) => ({ ...f, assignee_ids: ids }))}
+              />
+            </div>
           )}
 
           <div className={pageStyles.fullSpan}>

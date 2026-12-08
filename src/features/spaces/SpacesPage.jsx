@@ -32,11 +32,13 @@ import {
   Button,
   Input,
   Modal,
+  MultiAssigneePicker,
   PriorityBadge,
   Select,
   StatusBadge,
   Textarea,
 } from '@/components/ui'
+import { createTasksPerAssignee } from '@/features/tasks/createTasksPerAssignee'
 import tsStyles from '@/features/timesheet/TimesheetWorkspacePage.module.css'
 import pageStyles from '@/styles/page.module.css'
 import TemplateStepModal from '@/features/projects/TemplateStepModal'
@@ -89,7 +91,7 @@ export default function SpacesPage() {
   const [taskModalOpen, setTaskModalOpen] = useState(false)
   const [taskForm, setTaskForm] = useState({
     project_id: '',
-    assignee_id: '',
+    assignee_ids: [],
     title: '',
     priority: PRIORITY.MEDIUM,
     status: TASK_STATUS.IN_PROGRESS,
@@ -271,7 +273,7 @@ export default function SpacesPage() {
   const handleOpenAddTask = () => {
     setTaskForm({
       project_id: currentProject?.id || scopedProjects[0]?.id || '',
-      assignee_id: '',
+      assignee_ids: [],
       title: '',
       priority: PRIORITY.MEDIUM,
       status: TASK_STATUS.IN_PROGRESS,
@@ -283,11 +285,17 @@ export default function SpacesPage() {
     setTaskModalOpen(true)
   }
 
+  const selectedTaskProject = scopedProjects.find((p) => p.id === taskForm.project_id)
+  const unitMembers = members.filter((m) => {
+    const targetUnit = selectedTaskProject?.unit_id || activeUnitId
+    return !targetUnit || m.id_unit === targetUnit
+  })
+
   const handleCreateTask = async (e) => {
     e.preventDefault()
     setSavingTask(true)
     try {
-      await taskService.create({
+      const basePayload = {
         project_id: taskForm.project_id,
         title: taskForm.title.trim(),
         priority: taskForm.priority,
@@ -296,11 +304,33 @@ export default function SpacesPage() {
         deadline: taskForm.deadline || null,
         estimated_minutes: Number(taskForm.estimated_minutes) || 0,
         target: taskForm.target.trim() || null,
-        ...(roleName !== ROLES.STAFF && taskForm.assignee_id
-          ? { assignee_id: taskForm.assignee_id }
-          : {}),
+      }
+
+      const { createdCount, failedIds, failedDetails } = await createTasksPerAssignee({
+        assigneeIds: roleName !== ROLES.STAFF ? taskForm.assignee_ids : [],
+        members: unitMembers,
+        createOne: (assigneeId) =>
+          taskService.create({
+            ...basePayload,
+            ...(assigneeId ? { assignee_id: assigneeId } : {}),
+          }),
       })
-      toast.success('Tugas berhasil ditambahkan')
+
+      if (failedIds.length > 0) {
+        toast.warning(
+          `${createdCount} tugas berhasil dibuat, ${failedIds.length} gagal (${failedDetails[0].name}: ${failedDetails[0].message})`,
+        )
+        setTaskForm((f) => ({ ...f, assignee_ids: failedIds }))
+        loadData()
+        reloadTree?.()
+        return
+      }
+
+      toast.success(
+        createdCount > 1
+          ? `${createdCount} tugas berhasil ditambahkan (1 tugas per penanggung jawab)`
+          : 'Tugas berhasil ditambahkan',
+      )
       setTaskModalOpen(false)
       loadData()
       reloadTree?.()
@@ -310,8 +340,6 @@ export default function SpacesPage() {
       setSavingTask(false)
     }
   }
-
-  const unitMembers = members.filter((m) => !activeUnitId || m.id_unit === activeUnitId)
 
   return (
     <div className={tsStyles.page}>
@@ -859,7 +887,9 @@ export default function SpacesPage() {
               Batal
             </Button>
             <Button type="submit" form="space-task-form" loading={savingTask}>
-              Simpan Tugas
+              {roleName !== ROLES.STAFF && taskForm.assignee_ids.length > 1
+                ? `Simpan ${taskForm.assignee_ids.length} Tugas`
+                : 'Simpan Tugas'}
             </Button>
           </>
         }
@@ -869,7 +899,9 @@ export default function SpacesPage() {
             <Select
               label="Proyek"
               value={taskForm.project_id}
-              onChange={(e) => setTaskForm((f) => ({ ...f, project_id: e.target.value }))}
+              onChange={(e) =>
+                setTaskForm((f) => ({ ...f, project_id: e.target.value, assignee_ids: [] }))
+              }
               required
             >
               <option value="">Pilih Proyek</option>
@@ -889,18 +921,14 @@ export default function SpacesPage() {
             />
           </div>
           {roleName !== ROLES.STAFF && (
-            <Select
-              label="Penanggung Jawab"
-              value={taskForm.assignee_id}
-              onChange={(e) => setTaskForm((f) => ({ ...f, assignee_id: e.target.value }))}
-            >
-              <option value="">Belum ditugaskan</option>
-              {unitMembers.map((m) => (
-                <option key={m.id_nik} value={m.id_nik}>
-                  {m.nama_karyawan}
-                </option>
-              ))}
-            </Select>
+            <div className={pageStyles.fullSpan}>
+              <MultiAssigneePicker
+                label="Penanggung Jawab"
+                members={unitMembers}
+                value={taskForm.assignee_ids}
+                onChange={(ids) => setTaskForm((f) => ({ ...f, assignee_ids: ids }))}
+              />
+            </div>
           )}
           <Select
             label="Prioritas"

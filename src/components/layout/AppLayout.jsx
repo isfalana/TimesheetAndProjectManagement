@@ -42,13 +42,14 @@ import {
   unitService,
 } from '@/services/api'
 import { Avatar, ConfirmDialog } from '@/components/ui'
+import FloatingTimerWidget from './FloatingTimerWidget'
 import styles from './AppLayout.module.css'
 
 const UNIT_COLORS = ['#6C3F99', '#2563EB', '#D97706', '#059669', '#DB2777']
 
 export default function AppLayout() {
   const { user, roleName, logout } = useAuth()
-  const { timer, elapsedSeconds } = useTimer()
+  const { timer, elapsedSeconds, viewMode, setViewMode } = useTimer()
   const navigate = useNavigate()
   const location = useLocation()
   const taskDetailState = {
@@ -640,10 +641,17 @@ export default function AppLayout() {
 
           <div className={styles.topbarRight}>
             {timer && (
-              <Link to="/timesheet" className={styles.timerChip} title={timer.taskTitle}>
+              <button
+                type="button"
+                className={styles.timerChip}
+                title={`Stopwatch aktif: ${timer.taskTitle}`}
+                onClick={() =>
+                  setViewMode(viewMode === 'minimized' ? 'compact' : 'fullscreen')
+                }
+              >
                 <Clock size={13} />
                 <span>{formatTimerHMS(elapsedSeconds)}</span>
-              </Link>
+              </button>
             )}
 
             <div ref={notifRef} style={{ position: 'relative' }}>
@@ -963,6 +971,8 @@ export default function AppLayout() {
         message="Apakah Anda yakin ingin keluar? Anda perlu masuk kembali untuk melanjutkan pekerjaan."
         confirmLabel="Ya, Keluar"
       />
+
+      <FloatingTimerWidget />
     </div>
   )
 }
