@@ -157,7 +157,7 @@ export default function RoutineActivityPanel({ project, tasks, emptyAction }) {
             <span>
               {approvedUnlogged.length} aktivitas sudah disetujui dan belum bisa dicatat hari ini.
               Task yang sudah <strong>APPROVED</strong> dikunci oleh sistem. Minta Kepala Unit
-              membuka statusnya ke <strong>Revisi</strong> terlebih dahulu, lalu catat worklog
+              membuka statusnya ke <strong>Revisi</strong> terlebih dahulu, lalu catat aktivitas kerja
               harian seperti biasa.
             </span>
           }

@@ -679,8 +679,8 @@ export default function TaskDetailPage() {
           {/* Daily Worklog Entry on this persistent Task */}
           {!isLockedForStaff && (
             <Card
-              title="Catat Worklog Harian pada Task Ini"
-              subtitle="Pencatatan manual tanpa timer. Worklog ini masuk ke riwayat task yang sama dengan catatan dari Timesheet."
+              title="Catatan Aktivitas Harian pada Task ini"
+              subtitle="Pencatatan manual tanpa timer. Catatan Aktivitas Kerja ini masuk ke riwayat task yang sama dengan catatan dari Timesheet."
             >
               {timer?.taskId === task.id && (
                 <AlertBanner
@@ -789,7 +789,7 @@ export default function TaskDetailPage() {
             {!task.worklogs || task.worklogs.length === 0 ? (
               <EmptyState
                 title="Belum ada worklog"
-                description="Catat worklog harian untuk merekam realisasi waktu dan progres task."
+                description="Catat aktivitas kerja harian untuk merekam realisasi waktu dan progres task."
               />
             ) : (
               <div className={pageStyles.stack}>
