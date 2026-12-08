@@ -144,9 +144,9 @@ export default function RoutineActivityPanel({ project, tasks, emptyAction }) {
       <div className={styles.activityInfo}>
         <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />
         <span>
-          Aktivitas di bawah ini <strong>tetap</strong> dan tidak di-reset setiap hari. Setiap hari
-          cukup catat <strong>worklog</strong> pada task yang sama — Anda tidak perlu membuat task
-          baru. Task hanya hilang jika memang dihapus.
+          Aktivitas di bawah ini <strong>tetap</strong> dan tidak diulang dari awal setiap hari. Setiap hari
+          cukup catat <strong>jam kerja</strong> pada tugas yang sama — Anda tidak perlu membuat tugas
+          baru. Tugas hanya hilang jika memang dihapus.
         </span>
       </div>
 
@@ -156,8 +156,8 @@ export default function RoutineActivityPanel({ project, tasks, emptyAction }) {
           message={
             <span>
               {approvedUnlogged.length} aktivitas sudah disetujui dan belum bisa dicatat hari ini.
-              Task yang sudah <strong>APPROVED</strong> dikunci oleh sistem. Minta Kepala Unit
-              membuka statusnya ke <strong>Revisi</strong> terlebih dahulu, lalu catat aktivitas kerja
+              Tugas yang sudah <strong>disetujui</strong> dikunci oleh sistem. Minta Kepala Unit
+              membuka statusnya ke <strong>Revisi</strong> terlebih dahulu, lalu catat kegiatan kerja
               harian seperti biasa.
             </span>
           }

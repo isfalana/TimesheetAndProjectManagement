@@ -20,7 +20,7 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [forgotOpen, setForgotOpen] = useState(false)
 
-  const from = location.state?.from?.pathname || '/timesheet'
+  const from = location.state?.from?.pathname || '/dashboard'
 
   if (isAuthenticated) {
     return <Navigate to={from} replace />
@@ -31,7 +31,7 @@ export default function LoginPage() {
     setError('')
 
     if (!idNik.trim() || !password) {
-      setError('Username / NIK dan kata sandi wajib diisi.')
+      setError('NIK dan kata sandi wajib diisi.')
       return
     }
 
@@ -54,9 +54,9 @@ export default function LoginPage() {
     >
       <div className={styles.card}>
         <div className={styles.header}>
-          <h1 className={styles.title}>Timesheet APP</h1>
+          <h1 className={styles.title}>Aplikasi Timesheet</h1>
           <p className={styles.subtitle}>
-            Silahkan masukkan akun anda untuk melanjutkan
+            Silakan masuk dengan NIK dan kata sandi Anda untuk melanjutkan.
           </p>
         </div>
 
@@ -64,7 +64,7 @@ export default function LoginPage() {
 
         <form className={styles.form} onSubmit={handleSubmit}>
           <Input
-            label="Username"
+            label="NIK"
             placeholder="Masukkan NIK"
             value={idNik}
             onChange={(e) => setIdNik(e.target.value)}

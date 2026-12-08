@@ -133,7 +133,7 @@ export default function UnitsPage() {
     },
     {
       key: 'stats',
-      header: 'Anggota / Project / Task',
+      header: 'Anggota / Proyek / Tugas',
       render: (r) =>
         `${r.stats?.active_members ?? 0} / ${r.stats?.projects ?? 0} / ${r.stats?.tasks ?? 0}`,
     },
@@ -152,7 +152,7 @@ export default function UnitsPage() {
       header: 'Aksi',
       render: (r) => (
         <Button size="sm" variant="ghost" onClick={() => openEdit(r)}>
-          <Edit2 size={14} /> Edit
+          <Edit2 size={14} /> Ubah
         </Button>
       ),
     },
@@ -162,7 +162,7 @@ export default function UnitsPage() {
     <div className={pageStyles.page}>
       <div className={pageStyles.pageHeader}>
         <div>
-          <h1 className={pageStyles.pageTitle}>Master Unit</h1>
+          <h1 className={pageStyles.pageTitle}>Daftar Unit</h1>
           <p className={pageStyles.pageSubtitle}>
             Kelola unit/divisi rumah sakit, status aktif, dan penunjukan Kepala Unit.
           </p>
@@ -202,7 +202,7 @@ export default function UnitsPage() {
       ) : units.length === 0 ? (
         <EmptyState
           title="Belum ada unit kerja"
-          description="Tambahkan unit kerja untuk mulai mengelompokkan pengguna dan project."
+          description="Tambahkan unit kerja untuk mulai mengelompokkan pengguna dan proyek."
           icon={<Building2 size={22} />}
         />
       ) : (
@@ -215,7 +215,7 @@ export default function UnitsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? `Edit Unit ${editing.nama_unit}` : 'Tambah Unit Kerja'}
+        title={editing ? `Ubah Unit ${editing.nama_unit}` : 'Tambah Unit Kerja'}
         footer={
           <>
             <Button variant="ghost" onClick={() => setModalOpen(false)}>

@@ -57,12 +57,14 @@ export default function AppLayout() {
   }
 
   const [spacesOpen, setSpacesOpen] = useState(true)
-  const [rightOpen, setRightOpen] = useState(true)
+  const [rightOpen, setRightOpen] = useState(false)
   const [mobileSpacesOpen, setMobileSpacesOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [moreTop, setMoreTop] = useState(0)
   const moreButtonRef = useRef(null)
+  const moreMenuRef = useRef(null)
   const [notifOpen, setNotifOpen] = useState(false)
+  const notifRef = useRef(null)
   const [accountOpen, setAccountOpen] = useState(false)
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
@@ -114,7 +116,7 @@ export default function AppLayout() {
 
   const loadNotifications = useCallback(async () => {
     try {
-      const res = await notificationService.list({ limit: 10 })
+      const res = await notificationService.list({ limit: 30 })
       const items = res.items || []
       setNotifications(items)
       setUnreadCount(res.meta?.unread_count ?? items.filter((n) => !n.is_read).length)
@@ -145,6 +147,25 @@ export default function AppLayout() {
     return () => document.removeEventListener('mousedown', handlePointerDown)
   }, [accountOpen])
 
+  useEffect(() => {
+    if (!moreOpen && !notifOpen) return undefined
+    const handlePointerDown = (event) => {
+      if (
+        moreOpen &&
+        moreMenuRef.current &&
+        !moreMenuRef.current.contains(event.target) &&
+        !moreButtonRef.current?.contains(event.target)
+      ) {
+        setMoreOpen(false)
+      }
+      if (notifOpen && notifRef.current && !notifRef.current.contains(event.target)) {
+        setNotifOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    return () => document.removeEventListener('mousedown', handlePointerDown)
+  }, [moreOpen, notifOpen])
+
   const visibleUnits = useMemo(() => {
     if (roleName === ROLES.ADMIN) return units
     return units.filter((u) => u.id_unit === user?.id_unit)
@@ -156,11 +177,11 @@ export default function AppLayout() {
     const matchedProjects = projects
       .filter((p) => p.name.toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q))
       .slice(0, 4)
-      .map((p) => ({ id: p.id, label: p.name, sub: p.unit?.nama_unit || 'Project', to: `/projects/${p.id}` }))
+      .map((p) => ({ id: p.id, label: p.name, sub: p.unit?.nama_unit || 'Proyek', to: `/projects/${p.id}` }))
     const matchedTasks = tasks
       .filter((t) => t.title.toLowerCase().includes(q))
       .slice(0, 6)
-      .map((t) => ({ id: t.id, label: t.title, sub: t.project?.name || 'Task', to: `/tasks/${t.id}` }))
+      .map((t) => ({ id: t.id, label: t.title, sub: t.project?.name || 'Tugas', to: `/tasks/${t.id}` }))
     return [...matchedProjects, ...matchedTasks]
   }, [searchQuery, projects, tasks])
 
@@ -188,12 +209,12 @@ export default function AppLayout() {
   const handleNotificationClick = async (notif) => {
     try {
       if (!notif.is_read) {
-        await notificationService.markRead(notif.id)
+        await notificationService.markRead(notif.id_notification)
         loadNotifications()
       }
       setNotifOpen(false)
-      if (notif.entity_type === 'task' && notif.entity_id) {
-        navigate(`/tasks/${notif.entity_id}`, { state: taskDetailState })
+      if (notif.id_task) {
+        navigate(`/tasks/${notif.id_task}`, { state: taskDetailState })
       }
     } catch {
       setNotifOpen(false)
@@ -216,14 +237,7 @@ export default function AppLayout() {
     }
   }
 
-  const hideRightPanel =
-    location.pathname.startsWith('/dashboard') ||
-    location.pathname.startsWith('/reports') ||
-    location.pathname.startsWith('/units') ||
-    location.pathname.startsWith('/users') ||
-    location.pathname.startsWith('/settings')
-
-  const showRight = rightOpen && !hideRightPanel
+  const showRight = rightOpen
 
   return (
     <div className={styles.shell}>
@@ -237,7 +251,7 @@ export default function AppLayout() {
 
       {/* 1. Left Dark Icon Rail (#1E1E2F) */}
       <aside className={styles.rail} aria-label="Navigasi utama">
-        <Link to="/timesheet" className={styles.railLogo} title="Timesheet APP">
+        <Link to="/timesheet" className={styles.railLogo} title="Aplikasi Timesheet">
           T.
         </Link>
 
@@ -249,7 +263,7 @@ export default function AppLayout() {
             }
           >
             <Home size={18} />
-            <span>Home</span>
+            <span>Beranda</span>
           </NavLink>
 
           <NavLink
@@ -269,7 +283,7 @@ export default function AppLayout() {
             }
           >
             <FolderKanban size={18} />
-            <span>Projects</span>
+            <span>Proyek</span>
           </NavLink>
 
           <NavLink
@@ -279,7 +293,7 @@ export default function AppLayout() {
             }
           >
             <Users size={18} />
-            <span>Teams</span>
+            <span>Tim</span>
           </NavLink>
 
           <NavLink
@@ -289,7 +303,7 @@ export default function AppLayout() {
             }
           >
             <BarChart3 size={18} />
-            <span>Reports</span>
+            <span>Laporan</span>
           </NavLink>
 
           {(roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT) && (
@@ -300,7 +314,7 @@ export default function AppLayout() {
               }
             >
               <ClipboardCheck size={18} />
-              <span>Approval</span>
+              <span>Persetujuan</span>
             </NavLink>
           )}
 
@@ -316,7 +330,7 @@ export default function AppLayout() {
             }}
           >
             <MoreHorizontal size={18} />
-            <span>More</span>
+            <span>Lainnya</span>
           </button>
         </nav>
 
@@ -335,12 +349,12 @@ export default function AppLayout() {
 
       {moreOpen && (
         <div
+          ref={moreMenuRef}
           className={styles.moreMenu}
           style={{ top: moreTop }}
-          onMouseLeave={() => setMoreOpen(false)}
         >
           <Link to="/tasks" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
-            <CheckSquare size={15} /> Semua Task
+            <CheckSquare size={15} /> Semua Tugas
           </Link>
           {roleName !== ROLES.ADMIN && (
             <Link to="/templates" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
@@ -376,7 +390,7 @@ export default function AppLayout() {
             .join(' ')}
         >
           <div className={styles.spacesHeader}>
-            <span className={styles.spacesTitle}>Home</span>
+            <span className={styles.spacesTitle}>Beranda</span>
           </div>
 
           <div className={styles.spacesBody}>
@@ -576,7 +590,7 @@ export default function AppLayout() {
             >
               {spacesOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
             </button>
-            <span className={styles.workspaceName}>RSP Cirebon Workspace</span>
+            <span className={styles.workspaceName}>Workspace RSP Cirebon</span>
           </div>
 
           <div className={styles.searchWrap}>
@@ -584,7 +598,7 @@ export default function AppLayout() {
             <input
               type="search"
               className={styles.searchInput}
-              placeholder="Search anything..."
+              placeholder="Cari tugas atau proyek..."
               value={searchQuery}
               onFocus={() => setSearchOpen(true)}
               onBlur={() => setTimeout(() => setSearchOpen(false), 180)}
@@ -632,30 +646,100 @@ export default function AppLayout() {
               </Link>
             )}
 
-            <button
-              type="button"
-              className={styles.iconBtn}
-              onClick={() => setNotifOpen((o) => !o)}
-              aria-label="Notifikasi"
-            >
-              <Bell size={17} />
-              {unreadCount > 0 && (
-                <span className={styles.notifBadge}>
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </button>
-
-            {!hideRightPanel && (
+            <div ref={notifRef} style={{ position: 'relative' }}>
               <button
                 type="button"
                 className={styles.iconBtn}
-                onClick={() => setRightOpen((o) => !o)}
-                title={rightOpen ? 'Tutup panel kanan' : 'Buka panel kanan'}
+                onClick={() => setNotifOpen((o) => !o)}
+                aria-label="Notifikasi"
               >
-                {rightOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
+                <Bell size={17} />
+                {unreadCount > 0 && (
+                  <span className={styles.notifBadge}>
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
               </button>
-            )}
+
+              {notifOpen && (
+                <div className={styles.notifPopover}>
+                  <div
+                    style={{
+                      padding: '10px 14px',
+                      borderBottom: '1px solid var(--color-border)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      fontWeight: 600,
+                      fontSize: 13,
+                    }}
+                  >
+                    <span>Notifikasi</span>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await notificationService.markAllRead()
+                          loadNotifications()
+                        }}
+                        style={{ fontSize: 11, color: 'var(--color-primary)' }}
+                      >
+                        Tandai sudah dibaca
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+                    {notifications.length === 0 ? (
+                      <div
+                        style={{
+                          padding: 20,
+                          textAlign: 'center',
+                          fontSize: 12,
+                          color: 'var(--color-text-secondary)',
+                        }}
+                      >
+                        Belum ada notifikasi.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id_notification}
+                          type="button"
+                          onClick={() => handleNotificationClick(n)}
+                          style={{
+                            width: '100%',
+                            textAlign: 'left',
+                            padding: '10px 14px',
+                            borderBottom: '1px solid var(--color-border)',
+                            backgroundColor: n.is_read ? '#fff' : 'var(--color-primary-tint)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 2,
+                          }}
+                        >
+                          <strong style={{ fontSize: 12 }}>{n.title}</strong>
+                          <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                            {n.body || n.message || 'Tidak ada keterangan.'}
+                          </span>
+                          <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                            {formatDateTime(n.created_at)}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className={styles.iconBtn}
+              onClick={() => setRightOpen((o) => !o)}
+              title={rightOpen ? 'Tutup panel kanan' : 'Buka panel kanan'}
+            >
+              {rightOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
+            </button>
 
             <div className={styles.accountWrap} ref={accountRef}>
               <button
@@ -702,75 +786,7 @@ export default function AppLayout() {
               )}
             </div>
 
-            {notifOpen && (
-              <div className={styles.notifPopover}>
-                <div
-                  style={{
-                    padding: '10px 14px',
-                    borderBottom: '1px solid var(--color-border)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    fontWeight: 600,
-                    fontSize: 13,
-                  }}
-                >
-                  <span>Notifikasi</span>
-                  {unreadCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await notificationService.markAllRead()
-                        loadNotifications()
-                      }}
-                      style={{ fontSize: 11, color: 'var(--color-primary)' }}
-                    >
-                      Tandai dibaca
-                    </button>
-                  )}
-                </div>
-                <div style={{ maxHeight: 300, overflowY: 'auto' }}>
-                  {notifications.length === 0 ? (
-                    <div
-                      style={{
-                        padding: 20,
-                        textAlign: 'center',
-                        fontSize: 12,
-                        color: 'var(--color-text-secondary)',
-                      }}
-                    >
-                      Belum ada notifikasi.
-                    </div>
-                  ) : (
-                    notifications.map((n) => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => handleNotificationClick(n)}
-                        style={{
-                          width: '100%',
-                          textAlign: 'left',
-                          padding: '10px 14px',
-                          borderBottom: '1px solid var(--color-border)',
-                          backgroundColor: n.is_read ? '#fff' : 'var(--color-primary-tint)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 2,
-                        }}
-                      >
-                        <strong style={{ fontSize: 12 }}>{n.title}</strong>
-                        <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                          {n.message}
-                        </span>
-                        <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-                          {formatDateTime(n.created_at)}
-                        </span>
-                      </button>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
+
           </div>
         </header>
 
@@ -787,10 +803,10 @@ export default function AppLayout() {
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <strong style={{ fontSize: 15 }}>{user?.nama_karyawan}</strong>
-                    <span className={styles.onlineDot}>Online</span>
+                    <span className={styles.onlineDot}>Aktif</span>
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                    {ROLE_LABELS[roleName] || roleName} · {user?.unit?.nama_unit || 'Global'}
+                    {ROLE_LABELS[roleName] || roleName} · {user?.unit?.nama_unit || 'Semua Unit'}
                   </div>
                 </div>
               </div>
@@ -806,7 +822,7 @@ export default function AppLayout() {
                     .join(' ')}
                   onClick={() => setRightTab('activity')}
                 >
-                  Info
+                  Informasi
                 </button>
                 <button
                   type="button"
@@ -818,7 +834,7 @@ export default function AppLayout() {
                     .join(' ')}
                   onClick={() => setRightTab('tasks')}
                 >
-                  Tasks ({myOpenTasks.length})
+                  Tugas ({myOpenTasks.length})
                 </button>
               </div>
 
@@ -843,7 +859,7 @@ export default function AppLayout() {
                       <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
                         Waktu Lokal
                       </div>
-                      <strong style={{ fontSize: 13 }}>Jakarta · Asia/Jakarta</strong>
+                      <strong style={{ fontSize: 13 }}>WIB (Jakarta)</strong>
                     </div>
                   </div>
                   <div className={styles.infoTile}>
@@ -852,7 +868,7 @@ export default function AppLayout() {
                     </div>
                     <div>
                       <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-                        Departemen / Unit
+                        Unit Kerja
                       </div>
                       <strong style={{ fontSize: 13 }}>{user?.unit?.nama_unit || 'RSPC'}</strong>
                     </div>
@@ -862,7 +878,7 @@ export default function AppLayout() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {myOpenTasks.length === 0 ? (
                     <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                      Tidak ada task aktif.
+                      Tidak ada tugas aktif.
                     </span>
                   ) : (
                     myOpenTasks.map((t) => (
@@ -896,10 +912,10 @@ export default function AppLayout() {
 
               {/* Priorities Card matching Pages 3, 4, 7, 9, 11 */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-                <strong style={{ fontSize: 13 }}>Priorities</strong>
+                <strong style={{ fontSize: 13 }}>Perlu Diperhatikan</strong>
                 {priorityItems.length === 0 ? (
                   <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                    Belum ada task prioritas mendesak.
+                    Belum ada tugas yang perlu segera dikerjakan.
                   </span>
                 ) : (
                   priorityItems.map((item, idx) => (
@@ -924,7 +940,7 @@ export default function AppLayout() {
                             {item.title}
                           </div>
                           <div style={{ fontSize: 11, color: 'var(--color-error)' }}>
-                            Due {item.deadline ? formatShortDate(item.deadline) : '-'}
+                            Deadline {item.deadline ? formatShortDate(item.deadline) : '-'}
                           </div>
                         </div>
                       </div>

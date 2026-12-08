@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Edit2, Info, Plus, Search, ShieldCheck, Trash2 } from 'lucide-react'
 import {
   groupPermissionsByCatalog,
+  PERMISSION_LABELS,
   SYSTEM_ROLES,
 } from '@/constants/permissions'
 import { roleService } from '@/services/api'
@@ -171,7 +172,7 @@ export default function RolesPage() {
             </Badge>
             {permissions.slice(0, 2).map((p) => (
               <Badge key={p} tone="neutral" soft>
-                {p}
+                {PERMISSION_LABELS[p] || p.replace(/[:_]/g, ' ')}
               </Badge>
             ))}
             {permissions.length > 2 && (
@@ -225,9 +226,9 @@ export default function RolesPage() {
     <div className={pageStyles.page}>
       <div className={pageStyles.pageHeader}>
         <div>
-          <h1 className={pageStyles.pageTitle}>Master Role</h1>
+          <h1 className={pageStyles.pageTitle}>Daftar Role</h1>
           <p className={pageStyles.pageSubtitle}>
-            Kelola role dan hak akses (izin_akses) yang dipakai backend untuk membatasi data & aksi.
+            Kelola role dan hak akses yang dipakai sistem untuk membatasi data &amp; tindakan.
           </p>
         </div>
         <Button onClick={openCreate}>
@@ -239,7 +240,7 @@ export default function RolesPage() {
         <Info size={16} style={{ flexShrink: 0, marginTop: 1 }} />
         <span>
           Nama role bawaan <strong>ADMIN</strong>, <strong>KEPALA_UNIT</strong>, dan{' '}
-          <strong>STAFF</strong> tidak dapat diubah karena menu &amp; guard aplikasi membaca nama
+          <strong>STAFF</strong> tidak dapat diubah karena menu &amp; pengaman aplikasi membaca nama
           role tersebut. Role dengan akun aktif juga tidak dapat dihapus atau dinonaktifkan.
         </span>
       </div>
@@ -273,7 +274,7 @@ export default function RolesPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? `Edit Role ${editing.nama_role}` : 'Tambah Role Baru'}
+        title={editing ? `Ubah Role ${editing.nama_role}` : 'Tambah Role Baru'}
         size="lg"
         footer={
           <>
@@ -399,7 +400,7 @@ export default function RolesPage() {
         onConfirm={handleDelete}
         loading={deleting}
         title="Hapus Role"
-        message={`Apakah Anda yakin ingin menghapus role "${deleteTarget?.nama_role}"? Role yang masih dipakai akun aktif akan ditolak backend.`}
+        message={`Apakah Anda yakin ingin menghapus role "${deleteTarget?.nama_role}"? Role yang masih dipakai akun aktif akan ditolak oleh sistem.`}
         confirmLabel="Hapus"
       />
     </div>

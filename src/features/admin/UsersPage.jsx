@@ -238,7 +238,7 @@ export default function UsersPage() {
       <div className={pageStyles.pageHeader}>
         <div>
           <h1 className={pageStyles.pageTitle}>
-            {isAdmin ? 'Master User' : 'Daftar Anggota Unit'}
+            {isAdmin ? 'Daftar Pengguna' : 'Daftar Anggota Unit'}
           </h1>
           <p className={pageStyles.pageSubtitle}>
             {isAdmin
@@ -320,7 +320,7 @@ export default function UsersPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? `Edit Pengguna (${editing.id_nik})` : 'Tambah Pengguna Baru'}
+        title={editing ? `Ubah Pengguna (${editing.id_nik})` : 'Tambah Pengguna Baru'}
         footer={
           <>
             <Button variant="ghost" onClick={() => setModalOpen(false)}>

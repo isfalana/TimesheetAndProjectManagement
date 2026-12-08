@@ -70,7 +70,7 @@ export default function TaskDetailPage() {
   const backTo = location.state?.from || '/tasks'
   const backLabel =
     location.state?.fromLabel ||
-    (backTo.startsWith('/tasks') ? 'Kembali ke Daftar Task' : 'Kembali')
+    (backTo.startsWith('/tasks') ? 'Kembali ke Daftar Tugas' : 'Kembali')
 
   const [task, setTask] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -207,7 +207,7 @@ export default function TaskDetailPage() {
         note: statusNote.trim() || null,
         result_summary: resultSummary.trim() || null,
       })
-      toast.success(`Status task diubah menjadi ${TASK_STATUS_META[statusModal.targetStatus]?.label}`)
+      toast.success(`Status tugas diubah menjadi ${TASK_STATUS_META[statusModal.targetStatus]?.label}`)
       setStatusModal({ open: false, targetStatus: '' })
       loadTask()
     } catch (err) {
@@ -255,7 +255,7 @@ export default function TaskDetailPage() {
   const handleSaveEdit = async (e) => {
     e.preventDefault()
     if (!editForm.title.trim()) {
-      toast.error('Judul task wajib diisi')
+      toast.error('Judul tugas wajib diisi')
       return
     }
     if (
@@ -286,11 +286,11 @@ export default function TaskDetailPage() {
     setSavingEdit(true)
     try {
       await taskService.update(task.id, payload)
-      toast.success('Task berhasil diperbarui')
+      toast.success('Tugas berhasil diperbarui')
       setEditOpen(false)
       loadTask()
     } catch (err) {
-      toast.error(err.userMessage || 'Gagal memperbarui task')
+      toast.error(err.userMessage || 'Gagal memperbarui tugas')
     } finally {
       setSavingEdit(false)
     }
@@ -425,7 +425,7 @@ export default function TaskDetailPage() {
     setDeleting(true)
     try {
       await taskService.remove(task.id)
-      toast.success('Task berhasil dihapus')
+      toast.success('Tugas berhasil dihapus')
       navigate('/tasks', { replace: true })
     } catch (err) {
       toast.error(err.userMessage)
@@ -436,12 +436,12 @@ export default function TaskDetailPage() {
 
   const handleStartTimer = () => {
     if (task.status === TASK_STATUS.APPROVED) {
-      toast.error('Task yang sudah disetujui tidak dapat ditimer')
+      toast.error('Tugas yang sudah disetujui tidak bisa ditimer')
       return
     }
     if (timer) {
       if (timer.taskId !== task.id) {
-        toast.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan dulu di Timesheet.`)
+        toast.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan dulu di halaman Timesheet.`)
       } else {
         navigate('/timesheet', { state: { startTimerTaskId: task.id } })
       }
@@ -450,7 +450,7 @@ export default function TaskDetailPage() {
     navigate('/timesheet', { state: { startTimerTaskId: task.id } })
   }
 
-  if (loading) return <LoadingSpinner label="Memuat detail task..." />
+  if (loading) return <LoadingSpinner label="Memuat detail tugas..." />
   if (error) return <AlertBanner message={error} onRetry={loadTask} />
   if (!task) return null
 
@@ -491,12 +491,12 @@ export default function TaskDetailPage() {
         <div className={pageStyles.headerActions}>
           {task.status !== TASK_STATUS.APPROVED && (
             <Button size="sm" variant="secondary" onClick={handleStartTimer}>
-              <Clock size={15} /> {timer?.taskId === task.id ? 'Lihat Timer' : 'Mulai Timer'}
+              <Clock size={15} /> {timer?.taskId === task.id ? 'Lihat Timer' : 'Mulai Hitung Waktu'}
             </Button>
           )}
           {canEditTask && (
             <Button size="sm" variant="secondary" onClick={openEditTask}>
-              <Pencil size={15} /> Edit Task
+              <Pencil size={15} /> Ubah Tugas
             </Button>
           )}
           {availableTransitions.map((nextStatus) => {
@@ -523,7 +523,7 @@ export default function TaskDetailPage() {
               size="sm"
               variant="ghost"
               onClick={() => setDeleteConfirm(true)}
-              aria-label="Hapus task"
+              aria-label="Hapus tugas"
             >
               <Trash2 size={15} style={{ color: 'var(--color-error)' }} />
             </Button>
@@ -546,7 +546,7 @@ export default function TaskDetailPage() {
       {task.status === TASK_STATUS.REVISION && (
         <AlertBanner
           tone="warning"
-          message="Task ini berstatus Revisi. Silakan tindak lanjuti catatan perbaikan, tambahkan worklog atau pembaruan progres, lalu kirim ulang ke Submitted."
+          message="Tugas ini berstatus Revisi. Silakan tindak lanjuti catatan perbaikan, tambahkan worklog atau pembaruan progress, lalu kirim ulang untuk direview."
         />
       )}
 
@@ -564,13 +564,13 @@ export default function TaskDetailPage() {
                 <strong>{formatDate(task.deadline)}</strong>
               </div>
               <div>
-                <div className={pageStyles.muted}>Estimasi vs Realisasi</div>
+                <div className={pageStyles.muted}>Perkiraan vs Kenyataan</div>
                 <strong>
                   {formatMinutes(task.estimated_minutes)} / {formatMinutes(actualMins)}
                 </strong>
               </div>
               <div>
-                <div className={pageStyles.muted}>Progres Saat Ini</div>
+                <div className={pageStyles.muted}>Progress Saat Ini</div>
                 <strong>{task.progress_percent}%</strong>
               </div>
               <div className={pageStyles.fullSpan}>
@@ -679,15 +679,15 @@ export default function TaskDetailPage() {
           {/* Daily Worklog Entry on this persistent Task */}
           {!isLockedForStaff && (
             <Card
-              title="Catatan Aktivitas Harian pada Task ini"
-              subtitle="Pencatatan manual tanpa timer. Catatan Aktivitas Kerja ini masuk ke riwayat task yang sama dengan catatan dari Timesheet."
+              title="Catatan Kegiatan Harian pada Tugas ini"
+              subtitle="Pencatatan manual tanpa timer. Catatan ini masuk ke riwayat tugas yang sama dengan catatan dari halaman Timesheet."
             >
               {timer?.taskId === task.id && (
                 <AlertBanner
                   tone="info"
                   message={
                     <span>
-                      Timer task ini sedang berjalan. Untuk menyimpan sesi timer, gunakan panel worklog di{' '}
+                      Timer tugas ini sedang berjalan. Untuk menyimpan sesi, gunakan panel worklog di{' '}
                       <Link to="/timesheet">Timesheet</Link> agar durasinya tercatat otomatis.
                     </span>
                   }
@@ -720,7 +720,7 @@ export default function TaskDetailPage() {
                   required
                 />
                 <Input
-                  label="Progres Terbaru (%)"
+                  label="Progress Terbaru (%)"
                   type="number"
                   min={0}
                   max={100}
@@ -743,7 +743,7 @@ export default function TaskDetailPage() {
                 />
                 <div className={pageStyles.fullSpan}>
                   <Textarea
-                    label="Deskripsi Pekerjaan Hari Ini"
+                    label="Uraian Pekerjaan Hari Ini"
                     placeholder="Apa yang dikerjakan hari ini..."
                     value={worklogForm.description}
                     onChange={(e) =>
@@ -772,7 +772,7 @@ export default function TaskDetailPage() {
                         setWorklogForm((f) => ({ ...f, mark_submitted: e.target.checked }))
                       }
                     />
-                    <span>Sekaligus kirim task untuk direview (Submitted)</span>
+                    <span>Sekaligus kirim tugas untuk direview</span>
                   </label>
                 </div>
                 <div className={pageStyles.fullSpan}>
@@ -789,7 +789,7 @@ export default function TaskDetailPage() {
             {!task.worklogs || task.worklogs.length === 0 ? (
               <EmptyState
                 title="Belum ada worklog"
-                description="Catat aktivitas kerja harian untuk merekam realisasi waktu dan progres task."
+                description="Catat kegiatan kerja harian untuk merekam waktu nyata dan progress tugas."
               />
             ) : (
               <div className={pageStyles.stack}>
@@ -801,7 +801,7 @@ export default function TaskDetailPage() {
                       </strong>
                       <div className={pageStyles.rowGap}>
                         <Badge tone="primary" soft>
-                          Progres {w.progress_percent}%
+                          Progress {w.progress_percent}%
                         </Badge>
                         <StatusBadge status={w.approval_status} type="worklog" />
                       </div>
@@ -885,7 +885,7 @@ export default function TaskDetailPage() {
         {/* Right Column: Attachments, Comments & Notes, Progress History */}
         <div className={pageStyles.stack}>
           <Card
-            title="Lampiran Task"
+            title="Lampiran Tugas"
             actions={
               !isLockedForStaff && (
                 <label
@@ -989,7 +989,7 @@ export default function TaskDetailPage() {
             </div>
           </Card>
 
-          <Card title="Riwayat Progres">
+          <Card title="Riwayat Progress">
             {!task.progressHistories || task.progressHistories.length === 0 ? (
               <p className={pageStyles.muted}>Belum ada riwayat perubahan.</p>
             ) : (
@@ -1027,7 +1027,7 @@ export default function TaskDetailPage() {
         onClose={() => {
           if (!savingEdit) setEditOpen(false)
         }}
-        title="Edit Task"
+        title="Ubah Tugas"
         size="lg"
         footer={
           <>
@@ -1047,7 +1047,7 @@ export default function TaskDetailPage() {
         <form id="edit-task-form" onSubmit={handleSaveEdit} className={pageStyles.formGrid}>
           <div className={pageStyles.fullSpan}>
             <Input
-              label="Judul Task"
+              label="Judul Tugas"
               value={editForm.title}
               onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
               minLength={2}
@@ -1098,7 +1098,7 @@ export default function TaskDetailPage() {
           )}
 
           <Select
-            label="Mode Kerja"
+            label="Jenis Pekerjaan"
             value={editForm.work_mode}
             onChange={(e) => setEditForm((f) => ({ ...f, work_mode: e.target.value }))}
           >
@@ -1184,7 +1184,7 @@ export default function TaskDetailPage() {
       >
         <form id="status-form" onSubmit={handleConfirmStatusChange} className={pageStyles.stack}>
           <Input
-            label="Persentase Progres (%)"
+            label="Persentase Progress (%)"
             type="number"
             min={0}
             max={100}
@@ -1201,7 +1201,7 @@ export default function TaskDetailPage() {
                 : 'Catatan Perubahan Status'
             }
             required={statusModal.targetStatus === TASK_STATUS.REVISION}
-            placeholder="Jelaskan progres, hasil, atau alasan revisi..."
+            placeholder="Jelaskan progress, hasil, atau alasan revisi..."
             value={statusNote}
             onChange={(e) => setStatusNote(e.target.value)}
           />
@@ -1218,9 +1218,9 @@ export default function TaskDetailPage() {
         onClose={() => setDeleteConfirm(false)}
         onConfirm={handleDeleteTask}
         loading={deleting}
-        title="Hapus Task"
+        title="Hapus Tugas"
         message={`Apakah Anda yakin ingin menghapus task "${task.title}"?`}
-        confirmLabel="Hapus Task"
+        confirmLabel="Hapus Tugas"
       />
     </div>
   )

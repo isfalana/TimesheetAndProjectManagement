@@ -147,11 +147,11 @@ export default function ProjectsPage() {
       }
       if (editing) {
         await projectService.update(editing.id, payload)
-        toast.success('Project berhasil diperbarui')
+        toast.success('Proyek berhasil diperbarui')
         setModalOpen(false)
       } else {
         const created = await projectService.create(payload)
-        toast.success('Project baru berhasil dibuat')
+        toast.success('Proyek baru berhasil dibuat')
         setModalOpen(false)
         if (pattern === WORK_MODE.ROUTINE && created?.id) {
           // Lanjut ke Langkah 2: pilih aktivitas rutin dari template
@@ -175,7 +175,7 @@ export default function ProjectsPage() {
     setDeleting(true)
     try {
       await projectService.remove(deleteTarget.id)
-      toast.success('Project berhasil dihapus')
+      toast.success('Proyek berhasil dihapus')
       setDeleteTarget(null)
       loadProjects()
     } catch (err) {
@@ -189,22 +189,22 @@ export default function ProjectsPage() {
     <div className={pageStyles.page}>
       <div className={pageStyles.pageHeader}>
         <div>
-          <h1 className={pageStyles.pageTitle}>Projects</h1>
+          <h1 className={pageStyles.pageTitle}>Proyek</h1>
           <p className={pageStyles.pageSubtitle}>
             Kelompok pekerjaan berbasis proyek maupun aktivitas rutin per unit kerja.
           </p>
         </div>
         {canManage && (
           <Button onClick={openCreate}>
-            <FolderPlus size={16} /> Tambah Project
+            <FolderPlus size={16} /> Tambah Proyek
           </Button>
         )}
       </div>
 
       <div className={pageStyles.filterBar}>
         <Input
-          label="Cari Project"
-          placeholder="Nama atau kode project..."
+          label="Cari Proyek"
+          placeholder="Nama atau kode proyek..."
           leftIcon={<Search size={15} />}
           value={filters.search}
           onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
@@ -231,7 +231,7 @@ export default function ProjectsPage() {
               color: 'var(--color-text-secondary)',
             }}
           >
-            Pola Kerja
+            Jenis Pekerjaan
           </span>
           <PatternSegmented
             value={filters.project_type}
@@ -255,23 +255,23 @@ export default function ProjectsPage() {
       {error && <AlertBanner message={error} onRetry={loadProjects} />}
 
       {loading ? (
-        <LoadingSpinner label="Memuat daftar project..." />
+        <LoadingSpinner label="Memuat daftar proyek..." />
       ) : projects.length === 0 ? (
         <EmptyState
           title={
             filters.project_type
-              ? `Belum ada project pola ${patternMeta(filters.project_type).shortLabel.toLowerCase()}`
-              : 'Belum ada project'
+              ? `Belum ada proyek jenis ${patternMeta(filters.project_type).shortLabel.toLowerCase()}`
+              : 'Belum ada proyek'
           }
           description={
             isRoutinePattern(filters.project_type)
-              ? 'Belum ada kegiatan rutin. Buat project rutin lalu isi dengan aktivitas dari template.'
-              : 'Belum ada project yang sesuai filter.'
+              ? 'Belum ada kegiatan rutin. Buat proyek rutin lalu isi dengan aktivitas dari template.'
+              : 'Belum ada proyek yang sesuai filter.'
           }
           action={
             canManage && (
               <Button onClick={openCreate}>
-                <FolderPlus size={16} /> Buat Project Pertama
+                <FolderPlus size={16} /> Buat Proyek Pertama
               </Button>
             )
           }
@@ -332,7 +332,7 @@ export default function ProjectsPage() {
                             Deadline: {formatDate(p.deadline)}
                           </span>
                           <span className={pageStyles.muted}>
-                            Task: <strong>{p.stats?.total_tasks ?? 0}</strong>
+                            Tugas: <strong>{p.stats?.total_tasks ?? 0}</strong>
                             {p.stats?.overdue_tasks > 0 && (
                               <span style={{ color: 'var(--color-error)' }}>
                                 {' '}
@@ -355,7 +355,7 @@ export default function ProjectsPage() {
                       to={`/projects/${p.id}`}
                       style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}
                     >
-                      Buka Space Project &gt;&gt;
+                      Buka Ruang Proyek &gt;&gt;
                     </Link>
                     {canManage && (
                       <div className={pageStyles.rowGap}>
@@ -363,7 +363,7 @@ export default function ProjectsPage() {
                           size="sm"
                           variant="ghost"
                           onClick={() => openEdit(p)}
-                          aria-label={`Edit ${p.name}`}
+                          aria-label={`Ubah ${p.name}`}
                         >
                           <Edit2 size={14} />
                         </Button>
@@ -393,7 +393,7 @@ export default function ProjectsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? 'Perbarui Project' : 'Buat Project Baru'}
+        title={editing ? 'Perbarui Proyek' : 'Buat Proyek Baru'}
         size="md"
         footer={
           <>
@@ -401,7 +401,7 @@ export default function ProjectsPage() {
               Batal
             </Button>
             <Button type="submit" form="project-form" loading={saving}>
-              {editing ? 'Perbarui' : 'Simpan Project'}
+              {editing ? 'Perbarui' : 'Simpan Proyek'}
             </Button>
           </>
         }
@@ -418,7 +418,7 @@ export default function ProjectsPage() {
                   color: 'var(--color-text-secondary)',
                 }}
               >
-                Pola kerja project ini seperti apa? *
+                Pekerjaan ini jenisnya apa? *
               </span>
               <PatternCards
                 value={form.project_type}
@@ -437,13 +437,13 @@ export default function ProjectsPage() {
                   color: 'var(--color-text-secondary)',
                 }}
               >
-                Pola Kerja
+                Jenis Pekerjaan
               </span>
               <Badge tone={isRoutinePattern(form.project_type) ? 'info' : 'primary'} soft>
                 {patternMeta(form.project_type).name}
               </Badge>
               <p className={patternStyles.patternHint} style={{ marginTop: 6 }}>
-                Pola kerja tidak dapat diubah setelah project dibuat.
+                Jenis pekerjaan tidak dapat diubah setelah proyek dibuat.
               </p>
             </div>
           )}
@@ -463,13 +463,13 @@ export default function ProjectsPage() {
             </Select>
           )}
           <Input
-            label="Nama Project"
+            label="Nama Proyek"
             value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             required
           />
           <Input
-            label="Kode Project"
+            label="Kode Proyek"
             placeholder="Contoh: PRJ-IT-01"
             value={form.code}
             onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
@@ -521,7 +521,7 @@ export default function ProjectsPage() {
           {!isRoutinePattern(form.project_type) && (
             <div className={pageStyles.fullSpan}>
               <Textarea
-                label="Target Project"
+                label="Target Proyek"
                 value={form.target}
                 onChange={(e) => setForm((f) => ({ ...f, target: e.target.value }))}
               />
@@ -551,8 +551,8 @@ export default function ProjectsPage() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         loading={deleting}
-        title="Hapus Project"
-        message={`Apakah Anda yakin ingin menghapus project "${deleteTarget?.name}"?`}
+        title="Hapus Proyek"
+        message={`Apakah Anda yakin ingin menghapus proyek "${deleteTarget?.name}"?`}
         confirmLabel="Hapus"
       />
     </div>

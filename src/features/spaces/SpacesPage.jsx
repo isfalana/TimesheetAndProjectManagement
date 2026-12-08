@@ -142,11 +142,13 @@ export default function SpacesPage() {
   const changeBoardTaskStatus = async (task, nextStatus) => {
     if (!task || task.status === nextStatus) return
     if (!(ALLOWED_TASK_TRANSITIONS[task.status] || []).includes(nextStatus)) {
-      toast.warning(`Perubahan status ${task.status} ke ${nextStatus} tidak diizinkan`)
+      toast.warning(
+        `Status tidak dapat diubah dari ${TASK_STATUS_META[task.status]?.label || task.status} ke ${TASK_STATUS_META[nextStatus]?.label || nextStatus}.`,
+      )
       return
     }
     if (nextStatus === TASK_STATUS.REVISION) {
-      toast.warning('Buka detail task untuk mengisi catatan revisi sebelum mengembalikan task')
+      toast.warning('Buka detail tugas untuk mengisi catatan perbaikan sebelum mengembalikan tugas')
       return
     }
     try {
@@ -247,7 +249,7 @@ export default function SpacesPage() {
         status: projForm.status,
         target: projForm.project_type === WORK_MODE.ROUTINE ? null : projForm.target.trim() || null,
       })
-      toast.success('Project berhasil ditambahkan')
+      toast.success('Proyek berhasil ditambahkan')
       setProjModalOpen(false)
       if (projForm.project_type === WORK_MODE.ROUTINE && created?.id) {
         // Lanjut ke Langkah 2: pilih aktivitas rutin dari template
@@ -298,7 +300,7 @@ export default function SpacesPage() {
           ? { assignee_id: taskForm.assignee_id }
           : {}),
       })
-      toast.success('Task berhasil ditambahkan')
+      toast.success('Tugas berhasil ditambahkan')
       setTaskModalOpen(false)
       loadData()
       reloadTree?.()
@@ -315,7 +317,7 @@ export default function SpacesPage() {
     <div className={tsStyles.page}>
       {/* Breadcrumb matching Pages 3, 4, 7 */}
       <div className={tsStyles.breadcrumb}>
-        <Link to="/spaces">Space</Link>
+        <Link to="/spaces">Unit</Link>
         {currentUnit && (
           <>
             <span>/</span>
@@ -339,7 +341,7 @@ export default function SpacesPage() {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <h1 className={tsStyles.title}>
-                {currentProject?.name || currentUnit?.nama_unit || 'Workspace Spaces'}
+                {currentProject?.name || currentUnit?.nama_unit || 'Workspace'}
               </h1>
               {currentProject && (
                 <Badge tone={isRoutineProject ? 'info' : 'primary'} soft>
@@ -355,7 +357,7 @@ export default function SpacesPage() {
                     ? `Kegiatan Rutin · mulai ${formatShortDate(String(currentProject.start_date))}`
                     : 'Kegiatan Rutin · berjalan terus-menerus'
                   : `${WORK_MODE_LABELS[normalizePattern(currentProject.project_type)] || currentProject.project_type} · ${currentProject.target || 'Kelompok pekerjaan unit'}`
-                : 'Ringkasan project dan tugas dalam unit kerja'}
+                : 'Ringkasan proyek dan tugas dalam unit kerja'}
             </span>
           </div>
         </div>
@@ -371,14 +373,14 @@ export default function SpacesPage() {
             className={[tsStyles.viewTab, tab === 'overview' ? tsStyles.viewTabActive : ''].join(' ')}
             onClick={() => setTab('overview')}
           >
-            <LayoutList size={15} /> {isRoutineProject ? 'Aktivitas' : 'Overview'}
+            <LayoutList size={15} /> {isRoutineProject ? 'Aktivitas' : 'Ringkasan'}
           </button>
           <button
             type="button"
             className={[tsStyles.viewTab, tab === 'list' ? tsStyles.viewTabActive : ''].join(' ')}
             onClick={() => setTab('list')}
           >
-            <ListTree size={15} /> List
+            <ListTree size={15} /> Daftar
           </button>
           {!isRoutineProject && (
             <button
@@ -386,7 +388,7 @@ export default function SpacesPage() {
               className={[tsStyles.viewTab, tab === 'board' ? tsStyles.viewTabActive : ''].join(' ')}
               onClick={() => setTab('board')}
             >
-              <Kanban size={15} /> Board
+              <Kanban size={15} /> Papan Status
             </button>
           )}
         </div>
@@ -427,13 +429,13 @@ export default function SpacesPage() {
                 </Button>
               )}
               <Button size="sm" onClick={handleOpenAddTask}>
-                <Plus size={14} /> Add Task
+                <Plus size={14} /> Tambah Tugas
               </Button>
             </>
           ) : (
             canManageProject && (
               <Button size="sm" onClick={handleOpenAddProject}>
-                <Plus size={14} /> Add project
+                <Plus size={14} /> Tambah Proyek
               </Button>
             )
           )}
@@ -443,7 +445,7 @@ export default function SpacesPage() {
       {error && <AlertBanner message={error} onRetry={loadData} />}
 
       {loading ? (
-        <LoadingSpinner label="Memuat space..." />
+        <LoadingSpinner label="Memuat workspace..." />
       ) : isRoutineProject && tab !== 'list' ? (
         /* ================= TAB AKTIVITAS (project 🔁 Rutin, B3) ================= */
         <>
@@ -470,20 +472,20 @@ export default function SpacesPage() {
               scopedTasks.length === 0 ? (
                 <div style={{ padding: 28 }}>
                   <EmptyState
-                    title="Belum ada task di project ini"
-                    description="Klik tombol + Add Task untuk membuat pekerjaan pertama."
+                    title="Belum ada tugas di proyek ini"
+                    description="Klik tombol Tambah Tugas untuk membuat pekerjaan pertama."
                   />
                 </div>
               ) : (
                 <table className={styles.overviewTable}>
                   <thead>
                     <tr>
-                      <th>Task</th>
+                      <th>Tugas</th>
                       <th>Progress</th>
-                      <th>Start</th>
-                      <th>End</th>
-                      <th>Priority</th>
-                      <th>Assigned</th>
+                      <th>Mulai</th>
+                      <th>Selesai</th>
+                      <th>Prioritas</th>
+                      <th>Penanggung Jawab</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -527,20 +529,20 @@ export default function SpacesPage() {
             ) : scopedProjects.length === 0 ? (
               <div style={{ padding: 28 }}>
                 <EmptyState
-                  title="Belum ada project di unit ini"
-                  description="Tambahkan project untuk mengelompokkan task unit."
+                  title="Belum ada proyek di unit ini"
+                  description="Tambahkan proyek untuk mengelompokkan tugas unit."
                 />
               </div>
             ) : (
               <table className={styles.overviewTable}>
                 <thead>
                   <tr>
-                    <th>Project Name</th>
+                    <th>Nama Proyek</th>
                     <th>Progress</th>
-                    <th>Start</th>
-                    <th>End</th>
+                    <th>Mulai</th>
+                    <th>Selesai</th>
                     <th>Status</th>
-                    <th>Teams</th>
+                    <th>Tim</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -594,13 +596,14 @@ export default function SpacesPage() {
 
           <div className={tsStyles.gridFooter}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--color-success)' }}>
-              <CheckCircle2 size={14} /> All changes saved
+              <CheckCircle2 size={14} /> Semua perubahan tersimpan
             </span>
             <span>
-              {scopedTasks.length} tasks · {new Set(scopedTeamNames).size} team members ·{' '}
+              {scopedTasks.length} tugas · {new Set(scopedTeamNames).size} anggota tim ·{' '}
               <strong style={{ color: 'var(--color-primary)' }}>
-                {formatMinutes(totalRealizedMinutes)} logged
-              </strong>
+                {formatMinutes(totalRealizedMinutes)}
+              </strong>{' '}
+              jam tercatat
             </span>
           </div>
           </div>
@@ -627,7 +630,7 @@ export default function SpacesPage() {
                   <div className={styles.treeBranch}>
                     {pTasks.length === 0 ? (
                       <span className={pageStyles.muted}>
-                        {isRoutinePattern(p.project_type) ? 'Belum ada aktivitas.' : 'Belum ada task.'}
+                        {isRoutinePattern(p.project_type) ? 'Belum ada aktivitas.' : 'Belum ada tugas.'}
                       </span>
                     ) : (
                       pTasks.map((t) => (
@@ -731,14 +734,14 @@ export default function SpacesPage() {
       <Modal
         open={projModalOpen}
         onClose={() => setProjModalOpen(false)}
-        title="Tambah Project Baru"
+        title="Tambah Proyek Baru"
         footer={
           <>
             <Button variant="ghost" onClick={() => setProjModalOpen(false)}>
               Batal
             </Button>
             <Button type="submit" form="space-proj-form" loading={savingProj}>
-              Simpan Project
+              Simpan Proyek
             </Button>
           </>
         }
@@ -777,7 +780,7 @@ export default function SpacesPage() {
             </Select>
           )}
           <Input
-            label="Nama Project"
+            label="Nama Proyek"
             value={projForm.name}
             onChange={(e) => setProjForm((f) => ({ ...f, name: e.target.value }))}
             required
@@ -849,14 +852,14 @@ export default function SpacesPage() {
       <Modal
         open={taskModalOpen}
         onClose={() => setTaskModalOpen(false)}
-        title="Tambah Task Baru"
+        title="Tambah Tugas Baru"
         footer={
           <>
             <Button variant="ghost" onClick={() => setTaskModalOpen(false)}>
               Batal
             </Button>
             <Button type="submit" form="space-task-form" loading={savingTask}>
-              Simpan Task
+              Simpan Tugas
             </Button>
           </>
         }
@@ -864,12 +867,12 @@ export default function SpacesPage() {
         <form id="space-task-form" onSubmit={handleCreateTask} className={pageStyles.formGrid}>
           <div className={pageStyles.fullSpan}>
             <Select
-              label="Project"
+              label="Proyek"
               value={taskForm.project_id}
               onChange={(e) => setTaskForm((f) => ({ ...f, project_id: e.target.value }))}
               required
             >
-              <option value="">Pilih Project</option>
+              <option value="">Pilih Proyek</option>
               {scopedProjects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -879,7 +882,7 @@ export default function SpacesPage() {
           </div>
           <div className={pageStyles.fullSpan}>
             <Input
-              label="Judul Task"
+              label="Judul Tugas"
               value={taskForm.title}
               onChange={(e) => setTaskForm((f) => ({ ...f, title: e.target.value }))}
               required

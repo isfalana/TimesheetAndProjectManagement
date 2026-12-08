@@ -151,13 +151,13 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
     <Modal
       open
       onClose={phase === 'running' ? () => {} : onClose}
-      title={`Tambah Project — Langkah 2 dari 2`}
+      title={`Tambah Proyek — Langkah 2 dari 2`}
       size="md"
       footer={footer}
     >
       <div style={{ marginBottom: 'var(--space-3)' }}>
         <p className={styles.patternHint} style={{ marginBottom: 6 }}>
-          Project rutin <strong>{project?.name}</strong> sudah dibuat. Centang aktivitas rutin yang
+          Proyek rutin <strong>{project?.name}</strong> sudah dibuat. Centang aktivitas rutin yang
           ingin dijadikan task tetap (dibuat sekali, bukan diulang otomatis tiap hari):
         </p>
       </div>
@@ -212,7 +212,7 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
                         </Badge>
                       </span>
                       <span className={styles.tplMeta}>
-                        {t.unit_id ? 'Unit' : 'Global'} ·{' '}
+                        {t.unit_id ? 'Unit' : 'Semua Unit'} ·{' '}
                         {t.default_duration_minutes
                           ? `±${formatMinutes(t.default_duration_minutes)}/hari`
                           : 'tanpa estimasi'}
@@ -248,9 +248,9 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
           <div className={styles.tplNote}>
             <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>
-              Satu task rutin dibuat per aktivitas (status Draft, mode Rutin, target & estimasi
-              mengikuti template). Task ini bersifat tetap — pencatatan harian dilakukan lewat
-              worklog, bukan membuat task baru setiap hari. Anda bisa melewati langkah ini dan
+              Satu tugas rutin dibuat per aktivitas (status Draf, jenis Rutin, target & estimasi
+              mengikuti template). Tugas ini bersifat tetap — pencatatan harian dilakukan lewat
+              worklog, bukan membuat tugas baru setiap hari. Anda bisa melewati langkah ini dan
               menambahkan aktivitas nanti.
             </span>
           </div>

@@ -24,7 +24,7 @@ export default function DashboardPage() {
   const location = useLocation()
   const taskDetailState = {
     from: location.pathname + location.search,
-    fromLabel: 'Kembali ke Dashboard',
+    fromLabel: 'Kembali ke Beranda',
   }
   const [date, setDate] = useState(() => getTodayDateInput())
   const [unitId, setUnitId] = useState('')
@@ -106,7 +106,7 @@ export default function DashboardPage() {
   return (
     <div className={tsStyles.page}>
       <div className={tsStyles.breadcrumb}>
-        <span>Dashboard</span>
+        <span>Beranda</span>
       </div>
 
       <div className={tsStyles.titleRow}>
@@ -115,7 +115,7 @@ export default function DashboardPage() {
             <BarChart3 size={19} />
           </div>
           <div>
-            <h1 className={tsStyles.title}>Dashboard</h1>
+            <h1 className={tsStyles.title}>Beranda</h1>
             <span className={pageStyles.muted}>
               Ringkasan proyek, progres tugas, dan aktivitas harian unit kerja.
             </span>
@@ -124,14 +124,14 @@ export default function DashboardPage() {
 
         <div className={pageStyles.rowGap}>
           <Button variant="secondary" size="sm" onClick={loadSummary} loading={loading}>
-            <RefreshCw size={14} /> Refresh
+            <RefreshCw size={14} /> Muat Ulang
           </Button>
         </div>
       </div>
 
       <div className={pageStyles.filterBar}>
         <Input
-          label="Tanggal Referensi"
+          label="Tanggal Acuan"
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
@@ -162,11 +162,11 @@ export default function DashboardPage() {
           </Select>
         )}
         <Select
-          label="Project"
+          label="Proyek"
           value={projectId}
           onChange={(e) => setProjectId(e.target.value)}
         >
-          <option value="">{unitId ? 'Semua Project Unit' : 'Semua Project'}</option>
+          <option value="">{unitId ? 'Semua Proyek Unit' : 'Semua Proyek'}</option>
           {scopedProjects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -192,21 +192,21 @@ export default function DashboardPage() {
       {error && <AlertBanner message={error} onRetry={loadSummary} />}
 
       {loading && !summary ? (
-        <LoadingSpinner label="Memuat dashboard..." />
+        <LoadingSpinner label="Memuat beranda..." />
       ) : (
         <>
           {/* Top 5 Cards Grid matching Page 8 */}
           <div className={styles.topCardsGrid}>
             <div className={styles.tallCard}>
               <div className={styles.tallHeader}>
-                <span>Total Project</span>
+                <span>Total Proyek</span>
                 <Link to="/projects" style={{ fontSize: 12 }}>
                   Detail &gt;&gt;
                 </Link>
               </div>
               <div>
                 <div className={styles.tallMetric}>{totals.active_projects ?? 0}</div>
-                <span className={pageStyles.muted}>Project aktif dalam cakupan</span>
+                <span className={pageStyles.muted}>Proyek aktif dalam cakupan</span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div className={pageStyles.rowBetween}>
@@ -222,7 +222,7 @@ export default function DashboardPage() {
 
             <div className={styles.tallCard}>
               <div className={styles.tallHeader}>
-                <span>Total Task</span>
+                <span>Total Tugas</span>
                 <Link to="/tasks" style={{ fontSize: 12 }}>
                   Detail &gt;&gt;
                 </Link>
@@ -230,13 +230,13 @@ export default function DashboardPage() {
               <div>
                 <div className={styles.tallMetric}>{totals.total_tasks ?? 0}</div>
                 <span className={pageStyles.muted}>
-                  Menunggu approval: {totals.pending_approval_tasks ?? 0} · Terlambat:{' '}
+                  Menunggu persetujuan: {totals.pending_approval_tasks ?? 0} · Terlambat:{' '}
                   {totals.overdue_tasks ?? 0}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div className={pageStyles.rowBetween}>
-                  <span className={pageStyles.muted}>Worklog Hari Ini</span>
+                  <span className={pageStyles.muted}>Jam Kerja Hari Ini</span>
                   <strong>{formatMinutes(worklogMinutes.today)}</strong>
                 </div>
                 <div className={pageStyles.rowBetween}>
@@ -250,40 +250,40 @@ export default function DashboardPage() {
             </div>
 
             <Link to="/tasks?status=REVISION" className={styles.metricTile}>
-              <span className={styles.metricTitle}>Revisi / Hold</span>
+              <span className={styles.metricTitle}>Perlu Revisi / Ditunda</span>
               <span className={styles.metricNumber} style={{ color: '#b45309' }}>
                 {tasksByStatus.REVISION ?? 0}
               </span>
-              <span className={styles.metricCaption}>Task</span>
+              <span className={styles.metricCaption}>Tugas</span>
             </Link>
 
             <Link to="/tasks?status=IN_PROGRESS" className={styles.metricTile}>
-              <span className={styles.metricTitle}>Progress</span>
+              <span className={styles.metricTitle}>Sedang Dikerjakan</span>
               <span className={styles.metricNumber} style={{ color: 'var(--color-info)' }}>
                 {tasksByStatus.IN_PROGRESS ?? 0}
               </span>
-              <span className={styles.metricCaption}>Task</span>
+              <span className={styles.metricCaption}>Tugas</span>
             </Link>
 
             <Link to="/tasks?status=APPROVED" className={styles.metricTile}>
-              <span className={styles.metricTitle}>Done</span>
+              <span className={styles.metricTitle}>Selesai</span>
               <span className={styles.metricNumber} style={{ color: 'var(--color-success)' }}>
                 {tasksByStatus.APPROVED ?? 0}
               </span>
-              <span className={styles.metricCaption}>Task</span>
+              <span className={styles.metricCaption}>Tugas</span>
             </Link>
           </div>
 
           <div className={styles.bottomGrid}>
             <Card
-              title="Task Mendesak & Perhatian"
-              subtitle="Revisi, melewati tenggat, dan mendekati deadline"
+              title="Tugas Mendesak & Perlu Perhatian"
+              subtitle="Perlu revisi, melewati deadline, dan mendekati deadline"
             >
               {revisionList.length === 0 &&
               overdueList.length === 0 &&
               dueSoonList.length === 0 ? (
                 <EmptyState
-                  title="Tidak ada task mendesak"
+                  title="Tidak ada tugas mendesak"
                   description="Semua pekerjaan berjalan sesuai jadwal."
                 />
               ) : (
@@ -315,13 +315,13 @@ export default function DashboardPage() {
 
             {roleName !== ROLES.STAFF ? (
               <Card
-                title="Anggota Belum Mengisi Aktivitas Kerja"
+                title="Anggota Belum Mengisi Kegiatan Kerja"
                 subtitle={`Tanggal ${formatDate(summary?.reference_date)}`}
               >
                 {missingUsers.length === 0 ? (
                   <EmptyState
                     title="Lengkap!"
-                    description="Seluruh anggota unit sudah mencatat aktivitas kerja pada tanggal referensi."
+                    description="Seluruh anggota unit sudah mencatat kegiatan kerja pada tanggal acuan."
                   />
                 ) : (
                   <div className={styles.missingGrid}>
@@ -345,7 +345,7 @@ export default function DashboardPage() {
                   {Object.entries(tasksByStatus).map(([st, count]) => (
                     <div key={st} className={pageStyles.rowBetween}>
                       <StatusBadge status={st} />
-                      <strong>{count} task</strong>
+                      <strong>{count} tugas</strong>
                     </div>
                   ))}
                 </div>

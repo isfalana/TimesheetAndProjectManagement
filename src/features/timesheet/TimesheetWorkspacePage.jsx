@@ -214,13 +214,13 @@ export default function TimesheetWorkspacePage() {
 
   const handleStartTimer = useCallback((task) => {
     if (task.status === TASK_STATUS.APPROVED) {
-      toastRef.current.error('Task yang sudah disetujui tidak dapat ditimer')
+      toastRef.current.error('Tugas yang sudah disetujui tidak bisa ditimer')
       return
     }
 
     if (pendingTimerDuration !== null) {
       setTimerPanelExpanded(true)
-      toastRef.current.warning('Simpan worklog timer yang dihentikan sebelum memulai timer lain.')
+      toastRef.current.warning('Simpan worklog dari timer yang dihentikan sebelum memulai timer lagi.')
       return
     }
 
@@ -229,7 +229,7 @@ export default function TimesheetWorkspacePage() {
       if (timer.taskId === task.id) {
         toastRef.current.info(`Timer masih berjalan: ${task.title}`)
       } else {
-        toastRef.current.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan dulu sebelum memulai task lain.`)
+        toastRef.current.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan dulu sebelum memulai tugas lain.`)
       }
       return
     }
@@ -307,7 +307,7 @@ export default function TimesheetWorkspacePage() {
         .then(startForTask)
         .catch((err) => {
           if (!cancelled) {
-            toastRef.current.error(err.userMessage || 'Task tidak ditemukan untuk memulai timer')
+            toastRef.current.error(err.userMessage || 'Tugas tidak ditemukan untuk memulai timer')
             clearRequest()
           }
         })
@@ -463,7 +463,7 @@ export default function TimesheetWorkspacePage() {
   const handleSaveTimerWorklog = async (e) => {
     e.preventDefault()
     if (!timerTask) {
-      toast.error('Detail task timer belum tersedia')
+      toast.error('Detail tugas timer belum tersedia')
       return
     }
     if (!timerLogForm.description.trim() || timerLogForm.description.trim().length < 3) {
@@ -522,7 +522,7 @@ export default function TimesheetWorkspacePage() {
         return
       }
 
-      toast.success('Worklog timer berhasil disimpan')
+      toast.success('Worklog berhasil disimpan')
       setTimerAttachments([])
       setPendingTimerDuration(null)
       setPendingTimerTaskId(null)
@@ -610,11 +610,13 @@ export default function TimesheetWorkspacePage() {
   const changeBoardTaskStatus = async (task, nextStatus) => {
     if (!task || task.status === nextStatus) return
     if (!(ALLOWED_TASK_TRANSITIONS[task.status] || []).includes(nextStatus)) {
-      toast.warning(`Perubahan status ${task.status} ke ${nextStatus} tidak diizinkan`)
+      toast.warning(
+        `Status tidak dapat diubah dari ${TASK_STATUS_META[task.status]?.label || task.status} ke ${TASK_STATUS_META[nextStatus]?.label || nextStatus}.`,
+      )
       return
     }
     if (nextStatus === TASK_STATUS.REVISION) {
-      toast.warning('Buka detail task untuk mengisi catatan revisi')
+      toast.warning('Buka detail tugas untuk mengisi catatan perbaikan')
       return
     }
     await handleQuickStatusChange(task, nextStatus)
@@ -626,7 +628,7 @@ export default function TimesheetWorkspacePage() {
         status: nextStatus,
         progress_percent: nextStatus === TASK_STATUS.APPROVED ? 100 : task.progress_percent,
       })
-      toast.success(`Status task diubah ke ${TASK_STATUS_META[nextStatus]?.label}`)
+      toast.success(`Status tugas diubah ke ${TASK_STATUS_META[nextStatus]?.label}`)
       loadData()
     } catch (err) {
       toast.error(err.userMessage)
@@ -652,7 +654,7 @@ export default function TimesheetWorkspacePage() {
   return (
     <div className={styles.page}>
       <div className={styles.breadcrumb}>
-        <Link to="/spaces">Space</Link>
+        <Link to="/spaces">Unit</Link>
         <span>/</span>
         <span>Timesheet</span>
       </div>
@@ -666,7 +668,7 @@ export default function TimesheetWorkspacePage() {
           <div>
             <h1 className={styles.title}>Timesheet</h1>
             <span className={pageStyles.muted}>
-              Pantau waktu kerja tim & catat aktivitas kerja harian pada task yang berkelanjutan.
+              Pantau timesheet tim dan catat aktivitas harian pada tugas yang sedang dikerjakan.
             </span>
           </div>
         </div>
@@ -678,7 +680,7 @@ export default function TimesheetWorkspacePage() {
             variant="secondary"
             onClick={() => reportService.exportCsv({ type: 'worklogs', start_date: weekStart, end_date: weekEnd })}
           >
-            <Download size={14} /> Export
+            <Download size={14} /> Ekspor
           </Button>
           <Button
             size="sm"
@@ -686,14 +688,14 @@ export default function TimesheetWorkspacePage() {
             onClick={() => setTimerPickerOpen(true)}
             disabled={tasks.length === 0}
           >
-            <Play size={14} /> Start timer
+            <Play size={14} /> Mulai Hitung Waktu
           </Button>
           <Button
             size="sm"
             onClick={() => openGeneralLogModal()}
             disabled={tasks.length === 0}
           >
-            <Plus size={14} /> Log time
+            <Plus size={14} /> Catat Waktu
           </Button>
         </div>
       </div>
@@ -706,21 +708,21 @@ export default function TimesheetWorkspacePage() {
             className={[styles.viewTab, view === 'grid' ? styles.viewTabActive : ''].join(' ')}
             onClick={() => setView('grid')}
           >
-            <Table2 size={15} /> Grid
+            <Table2 size={15} /> Tabel
           </button>
           <button
             type="button"
             className={[styles.viewTab, view === 'list' ? styles.viewTabActive : ''].join(' ')}
             onClick={() => setView('list')}
           >
-            <List size={15} /> List
+            <List size={15} /> Daftar
           </button>
           <button
             type="button"
             className={[styles.viewTab, view === 'board' ? styles.viewTabActive : ''].join(' ')}
             onClick={() => setView('board')}
           >
-            <Kanban size={15} /> Board
+            <Kanban size={15} /> Papan Status
           </button>
         </div>
 
@@ -770,7 +772,7 @@ export default function TimesheetWorkspacePage() {
               fontSize: 12,
             }}
           >
-            <option value="">{filterUnit ? 'Semua Project Unit' : 'Semua Project'}</option>
+            <option value="">{filterUnit ? 'Semua Proyek Unit' : 'Semua Proyek'}</option>
             {scopedProjects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -816,7 +818,7 @@ export default function TimesheetWorkspacePage() {
                   state={taskDetailState}
                   style={{ fontSize: 14, fontWeight: 700, display: 'block', color: 'inherit' }}
                 >
-                  {timerTask?.title || timer?.taskTitle || 'Task'}
+                  {timerTask?.title || timer?.taskTitle || 'Tugas'}
                 </Link>
                 <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
                   {timer
@@ -875,7 +877,7 @@ export default function TimesheetWorkspacePage() {
               {!timerTask && (
                 <AlertBanner
                   tone="info"
-                  message="Memuat detail task timer. Simpan worklog setelah informasi task tersedia."
+                  message="Sedang memuat detail tugas. Simpan worklog setelah informasi tugas tersedia."
                 />
               )}
 
@@ -900,12 +902,12 @@ export default function TimesheetWorkspacePage() {
                         </label>
                       ))}
                       <span className={pageStyles.muted}>
-                        Progres {timerTask.progress_percent || 0}% · otomatis mengikuti checklist dan dapat disesuaikan manual.
+                        Progress {timerTask.progress_percent || 0}% · otomatis mengikuti daftar centang dan dapat disesuaikan manual.
                       </span>
                     </>
                   ) : (
                     <span className={pageStyles.muted}>
-                      Task ini belum memiliki subtask. Kendala dan detail worklog dapat diisi di bawah.
+                      Tugas ini belum memiliki subtask. Kendala dan detail worklog dapat diisi di bawah.
                     </span>
                   )}
                 </div>
@@ -923,7 +925,7 @@ export default function TimesheetWorkspacePage() {
                   required
                 />
                 <Input
-                  label="Progres Task (%)"
+                  label="Progress Tugas (%)"
                   type="number"
                   min={0}
                   max={100}
@@ -932,7 +934,7 @@ export default function TimesheetWorkspacePage() {
                   }
                   hint={
                     timerTask?.subtasks?.length
-                      ? 'Dihitung dari checklist subtask dan dapat disesuaikan manual'
+                      ? 'Dihitung dari daftar centang subtask dan dapat disesuaikan manual'
                       : undefined
                   }
                   onChange={(e) =>
@@ -950,7 +952,7 @@ export default function TimesheetWorkspacePage() {
                 />
                 <div className={pageStyles.fullSpan}>
                   <Textarea
-                    label="Deskripsi Pekerjaan"
+                    label="Uraian Pekerjaan"
                     placeholder="Apa yang dikerjakan pada sesi ini..."
                     value={timerLogForm.description}
                     onChange={(e) =>
@@ -981,7 +983,7 @@ export default function TimesheetWorkspacePage() {
                         }))
                       }
                     />
-                    <span>Kirim task untuk direview setelah worklog disimpan</span>
+                    <span>Kirim tugas untuk direview setelah worklog disimpan</span>
                   </label>
                 </div>
                 <div className={pageStyles.fullSpan}>
@@ -1027,7 +1029,7 @@ export default function TimesheetWorkspacePage() {
                     {createdTimerWorklogId
                       ? 'Coba Unggah Lampiran Lagi'
                       : pendingTimerDuration === null
-                        ? 'Selesaikan & Simpan Worklog'
+                        ? 'Selesaikan & Simpan Catatan'
                         : 'Simpan Worklog'}
                   </Button>
                 </div>
@@ -1079,7 +1081,7 @@ export default function TimesheetWorkspacePage() {
               .join(' ')}
             onClick={() => setWeekMonday(currentWeekMonday)}
           >
-            This Week
+            Minggu Ini
           </button>
           <button
             type="button"
@@ -1091,7 +1093,7 @@ export default function TimesheetWorkspacePage() {
               .join(' ')}
             onClick={() => setWeekMonday(lastWeekMonday)}
           >
-            Last Week
+            Minggu Lalu
           </button>
         </div>
       </div>
@@ -1099,7 +1101,7 @@ export default function TimesheetWorkspacePage() {
       {error && <AlertBanner message={error} onRetry={loadData} />}
 
       {loading ? (
-        <LoadingSpinner label="Memuat timesheet..." />
+        <LoadingSpinner label="Memuat data jam kerja..." />
       ) : view === 'grid' ? (
         /* ================= GRID VIEW (Pages 9 & 11) ================= */
         <div className={styles.gridCard}>
@@ -1107,8 +1109,8 @@ export default function TimesheetWorkspacePage() {
             <table className={styles.gridTable}>
               <thead>
                 <tr>
-                  <th>Task Name</th>
-                  <th style={{ width: 70 }}>Assignee</th>
+                  <th>Nama Tugas</th>
+                  <th style={{ width: 90 }}>Penanggung Jawab</th>
                   {weekDays.map((d) => (
                     <th key={d.iso} className={d.iso === todayIso ? styles.thToday : ''}>
                       <div>{d.dayName}</div>
@@ -1181,7 +1183,7 @@ export default function TimesheetWorkspacePage() {
                                     <button
                                       type="button"
                                       onClick={() => handleStartTimer(task)}
-                                      title="Mulai timer pada task ini"
+                                      title="Mulai timer pada tugas ini"
                                       style={{
                                         color: 'var(--color-primary)',
                                         padding: 4,
@@ -1234,7 +1236,7 @@ export default function TimesheetWorkspacePage() {
 
                 {/* Daily Total Footer Row matching Pages 9 & 11 */}
                 <tr className={styles.totalRow}>
-                  <td colSpan={2}>∑ Daily Total</td>
+                  <td colSpan={2}>∑ Total Harian</td>
                   {weekDays.map((d) => (
                     <td key={d.iso}>
                       {dailyTotals.byDay[d.iso] > 0
@@ -1250,12 +1252,12 @@ export default function TimesheetWorkspacePage() {
 
           <div className={styles.gridFooter}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--color-success)' }}>
-              <CheckCircle2 size={14} /> All changes saved
+              <CheckCircle2 size={14} /> Semua perubahan tersimpan
             </span>
             <span>
-              {tasks.length} tasks · {new Set(teamNames).size} team members ·{' '}
+              {tasks.length} tugas · {new Set(teamNames).size} anggota tim ·{' '}
               <strong style={{ color: 'var(--color-primary)' }}>
-                {formatMinutes(dailyTotals.weekGrandTotal)} this week
+                {formatMinutes(dailyTotals.weekGrandTotal)} minggu ini
               </strong>
             </span>
           </div>
@@ -1265,7 +1267,7 @@ export default function TimesheetWorkspacePage() {
         worklogs.length === 0 ? (
           <EmptyState
             title="Belum ada catatan waktu minggu ini"
-            description="Klik sel pada Grid atau tombol + Log time untuk mencatat aktivitas harian."
+            description="Klik sel pada Tabel atau tombol Catat Waktu untuk mencatat kegiatan harian."
           />
         ) : (
           <div className={pageStyles.stack}>
@@ -1340,14 +1342,14 @@ export default function TimesheetWorkspacePage() {
         <div className={pageStyles.stack}>
           <div className={styles.kpiStrip}>
             <div className={styles.kpiCard}>
-              <span className={pageStyles.muted}>Total tracked (minggu ini)</span>
+              <span className={pageStyles.muted}>Total jam tercatat (minggu ini)</span>
               <span className={styles.kpiValue}>
                 {formatMinutes(dailyTotals.weekGrandTotal)}
               </span>
-              <span className={pageStyles.muted}>{worklogs.length} time entries</span>
+              <span className={pageStyles.muted}>{worklogs.length} catatan waktu</span>
             </div>
             <div className={styles.kpiCard}>
-              <span className={pageStyles.muted}>Total tasks</span>
+              <span className={pageStyles.muted}>Total tugas</span>
               <span className={styles.kpiValue} style={{ color: 'var(--color-text)' }}>
                 {tasks.length}
               </span>
@@ -1363,11 +1365,11 @@ export default function TimesheetWorkspacePage() {
               <span className={pageStyles.muted}>Tindak lanjut segera</span>
             </div>
             <div className={styles.kpiCard}>
-              <span className={pageStyles.muted}>Pending approval</span>
+              <span className={pageStyles.muted}>Menunggu persetujuan</span>
               <span className={styles.kpiValue} style={{ color: 'var(--color-info)' }}>
                 {pendingApprovalCount}
               </span>
-              <span className={pageStyles.muted}>Status Submitted</span>
+              <span className={pageStyles.muted}>Sudah dikirim untuk direview</span>
             </div>
           </div>
 
@@ -1465,7 +1467,7 @@ export default function TimesheetWorkspacePage() {
                             variant="ghost"
                             onClick={() => handleQuickStatusChange(t, TASK_STATUS.SUBMITTED)}
                           >
-                            Kirim (Submit)
+                            Kirim untuk Diperiksa
                           </Button>
                         )}
                         {canReview && colStatus === TASK_STATUS.SUBMITTED && (
@@ -1474,7 +1476,7 @@ export default function TimesheetWorkspacePage() {
                             variant="secondary"
                             onClick={() => handleQuickStatusChange(t, TASK_STATUS.APPROVED)}
                           >
-                            Approve
+                            Setujui
                           </Button>
                         )}
 
@@ -1506,7 +1508,7 @@ export default function TimesheetWorkspacePage() {
                       gap: 6,
                     }}
                   >
-                    <Plus size={14} /> Add Task
+                    <Plus size={14} /> Tambah Tugas
                   </Link>
                 </div>
               )
@@ -1521,10 +1523,10 @@ export default function TimesheetWorkspacePage() {
         onClose={() => setLogModalOpen(false)}
         title={
           editingWorklogId
-            ? 'Perbarui Time Entry'
+            ? 'Perbarui Catatan Waktu'
             : selectedCell
-              ? `Log Time · ${formatDate(selectedCell.dateIso)}`
-              : 'Catat Aktivitas Kerja Harian'
+              ? `Catat Waktu · ${formatDate(selectedCell.dateIso)}`
+              : 'Catat Kegiatan Kerja Harian'
         }
         size="md"
         footer={
@@ -1533,7 +1535,7 @@ export default function TimesheetWorkspacePage() {
               Batal
             </Button>
             <Button type="submit" form="cell-worklog-form" loading={savingLog}>
-              {editingWorklogId ? 'Perbarui' : 'Simpan Time Entry'}
+              {editingWorklogId ? 'Perbarui' : 'Simpan Catatan Waktu'}
             </Button>
           </>
         }
@@ -1609,7 +1611,7 @@ export default function TimesheetWorkspacePage() {
         <form id="cell-worklog-form" onSubmit={handleSaveLog} className={pageStyles.formGrid}>
           <div className={pageStyles.fullSpan}>
             <Select
-              label="Task"
+              label="Tugas"
               disabled={Boolean(editingWorklogId) || Boolean(selectedCell)}
               value={logForm.task_id}
               onChange={(e) => {
@@ -1622,7 +1624,7 @@ export default function TimesheetWorkspacePage() {
               }}
               required
             >
-              <option value="">Pilih Task</option>
+              <option value="">Pilih Tugas</option>
               {tasks.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.title} ({t.project?.name || '-'})
@@ -1648,11 +1650,11 @@ export default function TimesheetWorkspacePage() {
             required
           />
           <Input
-            label="Progres Task (%)"
+            label="Progress Tugas (%)"
             type="number"
             min={0}
             max={100}
-            hint="Dihitung dari checklist subtask dan dapat disesuaikan manual"
+            hint="Dihitung dari daftar centang subtask dan dapat disesuaikan manual"
             value={logForm.progress_percent}
             onChange={(e) => setLogForm((f) => ({ ...f, progress_percent: e.target.value }))}
             required
@@ -1665,7 +1667,7 @@ export default function TimesheetWorkspacePage() {
           />
           <div className={pageStyles.fullSpan}>
             <Textarea
-              label="Deskripsi Pekerjaan"
+              label="Uraian Pekerjaan"
               placeholder="Apa yang dikerjakan pada hari ini..."
               value={logForm.description}
               onChange={(e) => setLogForm((f) => ({ ...f, description: e.target.value }))}
@@ -1689,7 +1691,7 @@ export default function TimesheetWorkspacePage() {
                     setLogForm((f) => ({ ...f, mark_submitted: e.target.checked }))
                   }
                 />
-                <span>Kirim task untuk approval (Submitted)</span>
+                <span>Kirim tugas untuk persetujuan</span>
               </label>
             </div>
           )}
@@ -1700,7 +1702,7 @@ export default function TimesheetWorkspacePage() {
       <Modal
         open={timerPickerOpen}
         onClose={() => setTimerPickerOpen(false)}
-        title="Pilih Task untuk Timer"
+        title="Pilih Tugas untuk Dihitung Waktunya"
         size="sm"
       >
         <div className={pageStyles.stack}>

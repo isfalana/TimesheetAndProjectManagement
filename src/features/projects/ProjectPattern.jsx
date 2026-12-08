@@ -4,7 +4,7 @@ import styles from './ProjectPattern.module.css'
 
 export function PatternCards({ value, onChange }) {
   return (
-    <div className={styles.patternGrid} role="radiogroup" aria-label="Pola kerja project">
+    <div className={styles.patternGrid} role="radiogroup" aria-label="Jenis pekerjaan proyek">
       {Object.entries(PATTERN_META).map(([key, meta]) => {
         const active = normalizePattern(value) === key
         return (
@@ -40,7 +40,7 @@ export function PatternSegmented({ value, onChange }) {
     { key: WORK_MODE.ROUTINE, label: 'Rutin' },
   ]
   return (
-    <div className={styles.segmented} role="group" aria-label="Filter pola kerja">
+    <div className={styles.segmented} role="group" aria-label="Saring jenis pekerjaan">
       {options.map((opt) => (
         <button
           key={opt.key || 'all'}

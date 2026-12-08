@@ -11,5 +11,5 @@ export const ROLES = {
 export const ROLE_LABELS = {
   [ROLES.ADMIN]: 'Administrator',
   [ROLES.KEPALA_UNIT]: 'Kepala Unit',
-  [ROLES.STAFF]: 'Staff',
+  [ROLES.STAFF]: 'Staf',
 }
