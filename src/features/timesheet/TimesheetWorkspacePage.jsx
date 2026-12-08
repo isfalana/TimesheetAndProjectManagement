@@ -666,7 +666,7 @@ export default function TimesheetWorkspacePage() {
           <div>
             <h1 className={styles.title}>Timesheet</h1>
             <span className={pageStyles.muted}>
-              Pantau waktu kerja tim & catat worklog harian pada task yang berkelanjutan.
+              Pantau waktu kerja tim & catat aktivitas kerja harian pada task yang berkelanjutan.
             </span>
           </div>
         </div>
@@ -1214,7 +1214,7 @@ export default function TimesheetWorkspacePage() {
                                         ]
                                           .filter(Boolean)
                                           .join(' ')}
-                                        title={`Catat worklog ${task.title} (${formatDate(d.iso)})`}
+                                        title={`Catat aktivitas kerja ${task.title} (${formatDate(d.iso)})`}
                                       >
                                         {mins > 0 ? formatMinutes(mins) : '—'}
                                       </button>
@@ -1524,7 +1524,7 @@ export default function TimesheetWorkspacePage() {
             ? 'Perbarui Time Entry'
             : selectedCell
               ? `Log Time · ${formatDate(selectedCell.dateIso)}`
-              : 'Catat Worklog Harian'
+              : 'Catat Aktivitas Kerja Harian'
         }
         size="md"
         footer={

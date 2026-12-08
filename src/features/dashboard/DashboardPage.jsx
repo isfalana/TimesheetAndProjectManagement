@@ -315,13 +315,13 @@ export default function DashboardPage() {
 
             {roleName !== ROLES.STAFF ? (
               <Card
-                title="Anggota Belum Mengisi Worklog"
+                title="Anggota Belum Mengisi Aktivitas Kerja"
                 subtitle={`Tanggal ${formatDate(summary?.reference_date)}`}
               >
                 {missingUsers.length === 0 ? (
                   <EmptyState
                     title="Lengkap!"
-                    description="Seluruh anggota unit sudah mencatat worklog pada tanggal referensi."
+                    description="Seluruh anggota unit sudah mencatat aktivitas kerja pada tanggal referensi."
                   />
                 ) : (
                   <div className={styles.missingGrid}>
