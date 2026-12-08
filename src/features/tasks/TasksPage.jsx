@@ -50,7 +50,7 @@ export default function TasksPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const taskDetailState = {
     from: location.pathname + location.search,
-    fromLabel: 'Kembali ke Daftar Task',
+    fromLabel: 'Kembali ke Daftar Tugas',
   }
 
   const [tasks, setTasks] = useState([])
@@ -182,7 +182,7 @@ export default function TasksPage() {
       }
 
       await taskService.create(payload)
-      toast.success('Task baru berhasil dibuat')
+      toast.success('Tugas baru berhasil dibuat')
       setModalOpen(false)
       loadTasks()
     } catch (err) {
@@ -206,14 +206,14 @@ export default function TasksPage() {
     <div className={pageStyles.page}>
       <div className={pageStyles.pageHeader}>
         <div>
-          <h1 className={pageStyles.pageTitle}>Tasks & Pekerjaan</h1>
+          <h1 className={pageStyles.pageTitle}>Daftar Tugas</h1>
           <p className={pageStyles.pageSubtitle}>
             Satu task berkelanjutan lintas hari dengan checklist subtugas, worklog harian, dan riwayat progres.
           </p>
         </div>
         <div className={pageStyles.headerActions}>
           <Button onClick={handleOpenCreate} disabled={projects.length === 0}>
-            <Plus size={16} /> Tambah Task
+            <Plus size={16} /> Tambah Tugas
           </Button>
         </div>
       </div>
@@ -250,8 +250,8 @@ export default function TasksPage() {
 
       <div className={pageStyles.filterBar}>
         <Input
-          label="Cari Task"
-          placeholder="Judul atau target task..."
+          label="Cari Tugas"
+          placeholder="Judul atau target tugas..."
           leftIcon={<Search size={15} />}
           value={filters.search}
           onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
@@ -281,11 +281,11 @@ export default function TasksPage() {
           </Select>
         )}
         <Select
-          label="Project"
+          label="Proyek"
           value={filters.project_id}
           onChange={(e) => setFilters((f) => ({ ...f, project_id: e.target.value, page: 1 }))}
         >
-          <option value="">{filters.unit_id ? 'Semua Project Unit' : 'Semua Project'}</option>
+          <option value="">{filters.unit_id ? 'Semua Proyek Unit' : 'Semua Proyek'}</option>
           {scopedProjects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -293,11 +293,11 @@ export default function TasksPage() {
           ))}
         </Select>
         <Select
-          label="Pola Kerja"
+          label="Jenis Pekerjaan"
           value={filters.work_mode}
           onChange={(e) => setFilters((f) => ({ ...f, work_mode: e.target.value, page: 1 }))}
         >
-          <option value="">Semua Pola</option>
+          <option value="">Semua Jenis</option>
           {Object.entries(WORK_MODE_LABELS).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
@@ -321,15 +321,15 @@ export default function TasksPage() {
       {error && <AlertBanner message={error} onRetry={loadTasks} />}
 
       {loading ? (
-        <LoadingSpinner label="Memuat daftar task..." />
+        <LoadingSpinner label="Memuat daftar tugas..." />
       ) : tasks.length === 0 ? (
         <EmptyState
-          title="Tidak ada task ditemukan"
-          description="Coba ubah filter atau buat task baru pada project unit Anda."
+          title="Tidak ada tugas ditemukan"
+          description="Coba ubah filter atau buat tugas baru pada proyek unit Anda."
           action={
             projects.length > 0 && (
               <Button onClick={handleOpenCreate}>
-                <Plus size={16} /> Tambah Task
+                <Plus size={16} /> Tambah Tugas
               </Button>
             )
           }
@@ -368,7 +368,7 @@ export default function TasksPage() {
 
                   <div>
                     <div className={pageStyles.rowBetween} style={{ marginBottom: 4 }}>
-                      <span className={pageStyles.muted}>Progres</span>
+                      <span className={pageStyles.muted}>Progress</span>
                       <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}>
                         {task.progress_percent}%
                       </span>
@@ -403,7 +403,7 @@ export default function TasksPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title="Buat Task Baru"
+        title="Buat Tugas Baru"
         size="lg"
         footer={
           <>
@@ -411,14 +411,14 @@ export default function TasksPage() {
               Batal
             </Button>
             <Button type="submit" form="create-task-form" loading={saving}>
-              Simpan Task
+              Simpan Tugas
             </Button>
           </>
         }
       >
         <form id="create-task-form" onSubmit={handleCreateTask} className={pageStyles.formGrid}>
           <Select
-            label="Project"
+            label="Proyek"
             value={form.project_id}
             onChange={(e) => {
               const prj = projects.find((p) => p.id === e.target.value)
@@ -431,12 +431,12 @@ export default function TasksPage() {
             }}
             hint={
               selectedProject && isRoutinePattern(selectedProject.project_type)
-                ? 'Project rutin: task ini bersifat tetap dan dicatat lewat worklog harian, bukan dibuat ulang tiap hari.'
+                ? 'Proyek rutin: tugas ini bersifat tetap dan dicatat melalui worklog harian, tidak dibuat ulang setiap hari.'
                 : undefined
             }
             required
           >
-            <option value="">Pilih Project</option>
+            <option value="">Pilih Proyek</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} ({p.unit?.nama_unit || '-'})
@@ -461,8 +461,8 @@ export default function TasksPage() {
 
           <div className={pageStyles.fullSpan}>
             <Input
-              label="Judul Task"
-              placeholder="Contoh: Implementasi halaman dashboard"
+              label="Judul Tugas"
+              placeholder="Contoh: Membuat halaman beranda"
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
               required
@@ -470,7 +470,7 @@ export default function TasksPage() {
           </div>
 
           <Select
-            label="Pola Kerja"
+            label="Jenis Pekerjaan"
             value={form.work_mode}
             onChange={(e) => setForm((f) => ({ ...f, work_mode: e.target.value }))}
           >
@@ -498,8 +498,8 @@ export default function TasksPage() {
             value={form.status}
             onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
           >
-            <option value="DRAFT">Draft</option>
-            <option value="IN_PROGRESS">In Progress</option>
+            <option value="DRAFT">Draf</option>
+            <option value="IN_PROGRESS">Sedang Dikerjakan</option>
           </Select>
 
           <Input
@@ -543,8 +543,8 @@ export default function TasksPage() {
 
           <div className={pageStyles.fullSpan}>
             <Textarea
-              label="Daftar Subtask / Checklist Awal (1 baris per item)"
-              placeholder={'Contoh:\nBuat komponen kartu ringkasan\nSambungkan API dashboard'}
+              label="Daftar Subtask / Rincian Awal (1 baris per item)"
+              placeholder={'Contoh:\nMembuat kartu ringkasan\nMenghubungkan data beranda'}
               value={form.subtasksText}
               onChange={(e) => setForm((f) => ({ ...f, subtasksText: e.target.value }))}
             />

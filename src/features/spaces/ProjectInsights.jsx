@@ -131,7 +131,7 @@ export default function ProjectInsights({ tasks }) {
   if (stats.total === 0) return null
 
   return (
-    <section className={styles.section} aria-label="Informasi pengerjaan project">
+    <section className={styles.section} aria-label="Informasi pengerjaan proyek">
       <div className={styles.header}>
         <div className={styles.heading}>
           <span className={styles.headingIcon}>
@@ -140,7 +140,7 @@ export default function ProjectInsights({ tasks }) {
           <div>
             <h2 className={styles.title}>Informasi Pengerjaan</h2>
             <p className={styles.subtitle}>
-              Ringkasan pada project ini.
+              Ringkasan pada proyek ini.
             </p>
           </div>
         </div>
@@ -149,12 +149,12 @@ export default function ProjectInsights({ tasks }) {
 
       <div className={styles.statGrid}>
         <div className={styles.stat}>
-          <span className={styles.statLabel}>Progres Rata-rata</span>
+          <span className={styles.statLabel}>Progress Rata-rata</span>
           <span className={styles.statValue}>{stats.avgProgress}%</span>
-          <span className={styles.statHint}>Dari {stats.total} task project</span>
+          <span className={styles.statHint}>Dari {stats.total} tugas proyek</span>
         </div>
         <div className={styles.stat}>
-          <span className={styles.statLabel}>Task Selesai</span>
+          <span className={styles.statLabel}>Tugas Selesai</span>
           <span className={styles.statValue}>
             {stats.approved}
             <span className={styles.statValueMuted}>/{stats.total}</span>
@@ -178,7 +178,7 @@ export default function ProjectInsights({ tasks }) {
             {stats.overdue}
           </span>
           <span className={styles.statHint}>
-            {stats.overdue > 0 ? 'Task melewati deadline' : 'Tidak ada keterlambatan'}
+            {stats.overdue > 0 ? 'Tugas melewati deadline' : 'Tidak ada keterlambatan'}
           </span>
         </div>
       </div>
@@ -195,11 +195,11 @@ export default function ProjectInsights({ tasks }) {
               className={styles.donut}
               style={donutStyle}
               role="img"
-              aria-label={`Distribusi status dari ${stats.total} task`}
+              aria-label={`Distribusi status dari ${stats.total} tugas`}
             >
               <div className={styles.donutCenter}>
                 <span className={styles.donutValue}>{stats.total}</span>
-                <span className={styles.donutLabel}>task</span>
+                <span className={styles.donutLabel}>tugas</span>
               </div>
             </div>
 
@@ -222,8 +222,8 @@ export default function ProjectInsights({ tasks }) {
 
         <div className={styles.panel}>
           <div className={styles.panelHead}>
-            <h3 className={styles.panelTitle}>Progres per Task</h3>
-            <span className={styles.panelHint}>Prioritas task dengan progres terendah</span>
+            <h3 className={styles.panelTitle}>Progress per Tugas</h3>
+            <span className={styles.panelHint}>Tugas dengan progress paling rendah</span>
           </div>
 
           <div className={styles.progressList}>
@@ -260,11 +260,11 @@ export default function ProjectInsights({ tasks }) {
         <div className={styles.panel}>
           <div className={styles.panelHead}>
             <h3 className={styles.panelTitle}>Realisasi vs Estimasi</h3>
-            <span className={styles.panelHint}>Waktu pengerjaan per task</span>
+            <span className={styles.panelHint}>Waktu pengerjaan per tugas</span>
           </div>
 
           {timeRows.max === 0 ? (
-            <p className={styles.emptyText}>Belum ada catatan waktu pada project ini.</p>
+            <p className={styles.emptyText}>Belum ada catatan waktu pada proyek ini.</p>
           ) : (
             <div className={styles.timeList}>
               {timeRows.items.map((row) => (
@@ -308,7 +308,7 @@ export default function ProjectInsights({ tasks }) {
         <div className={styles.panel}>
           <div className={styles.panelHead}>
             <h3 className={styles.panelTitle}>Kontribusi Anggota</h3>
-            <span className={styles.panelHint}>Progres dan waktu tercatat</span>
+            <span className={styles.panelHint}>Progress dan waktu tercatat</span>
           </div>
 
           <div className={styles.memberList}>

@@ -17,7 +17,7 @@ const ENTRIES = [
   {
     key: 'workspaces',
     to: '/workspaces',
-    title: 'Master Workspace',
+    title: 'Workspace',
     description:
       'Wadah induk organisasi. Setiap unit kerja harus berada di dalam satu workspace.',
     icon: Layers,
@@ -27,7 +27,7 @@ const ENTRIES = [
   {
     key: 'units',
     to: '/units',
-    title: 'Master Unit',
+    title: 'Unit',
     description:
       'Kelola unit/divisi rumah sakit, status aktif, dan penunjukan Kepala Unit.',
     icon: Building2,
@@ -37,7 +37,7 @@ const ENTRIES = [
   {
     key: 'users',
     to: '/users',
-    title: 'Master User',
+    title: 'Pengguna',
     description:
       'Buat akun baru, atur penempatan unit & role, nonaktifkan akun, dan reset kata sandi.',
     icon: Users,
@@ -47,9 +47,9 @@ const ENTRIES = [
   {
     key: 'roles',
     to: '/roles',
-    title: 'Master Role',
+    title: 'Role',
     description:
-      'Atur role dan hak akses (izin_akses) yang dipakai backend untuk membatasi data & aksi.',
+      'Atur role dan hak akses yang dipakai sistem untuk membatasi data & tindakan.',
     icon: ShieldCheck,
     tone: 'warning',
     countLabel: (total) => `${total} role`,
@@ -57,9 +57,9 @@ const ENTRIES = [
   {
     key: 'templates',
     to: '/templates',
-    title: 'Master Template',
+    title: 'Template Aktivitas',
     description:
-      'Kelola template aktivitas rutin (global & per unit). Template dipakai untuk membuat task aktivitas sekali; pencatatan harian lewat worklog.',
+      'Kelola template kegiatan rutin (semua unit & per unit). Template dipakai untuk membuat tugas sekali; pencatatan harian lewat worklog.',
     icon: LayoutTemplate,
     tone: 'neutral',
     countLabel: (total) => `${total} template`,
@@ -154,24 +154,24 @@ export default function MasterDataPage() {
         <h2 className={styles.flowTitle}>Urutan penyiapan yang disarankan</h2>
         <ol className={styles.flowList}>
           <li>
-            <strong>Master Workspace</strong> — pastikan workspace organisasi sudah ada, karena
-            semua unit menempel di sini.
+            <strong>Workspace</strong> — pastikan workspace organisasi sudah ada, karena
+            semua unit berada di dalamnya.
           </li>
           <li>
-            <strong>Master Unit</strong> — buat unit kerja agar akun &amp; project punya
+            <strong>Unit</strong> — buat unit kerja agar akun &amp; proyek punya
             penempatan.
           </li>
           <li>
-            <strong>Master Role</strong> — sesuaikan hak akses bila perlu role tambahan di luar
+            <strong>Role</strong> — sesuaikan hak akses bila perlu role tambahan di luar
             role bawaan.
           </li>
           <li>
-            <strong>Master User</strong> — buat akun, pilih unit dan role-nya, lalu bagikan kata
+            <strong>Pengguna</strong> — buat akun, pilih unit dan rolenya, lalu bagikan kata
             sandi awal.
           </li>
           <li>
-            <strong>Master Template</strong> — siapkan template aktivitas rutin untuk membuat task
-            aktivitas. Task dibuat sekali, lalu dicatat lewat worklog harian.
+            <strong>Template Aktivitas</strong> — siapkan template kegiatan rutin untuk membuat tugas.
+            Tugas dibuat sekali, lalu dicatat melalui worklog harian.
           </li>
         </ol>
       </div>

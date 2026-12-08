@@ -25,7 +25,7 @@ export default function ApprovalsPage() {
   const location = useLocation()
   const taskDetailState = {
     from: location.pathname + location.search,
-    fromLabel: 'Kembali ke Approval & Review',
+    fromLabel: 'Kembali ke Persetujuan',
   }
   const [tab, setTab] = useState('submitted')
   const [tasks, setTasks] = useState([])
@@ -159,7 +159,7 @@ export default function ApprovalsPage() {
     <div className={pageStyles.page}>
       <div className={pageStyles.pageHeader}>
         <div>
-          <h1 className={pageStyles.pageTitle}>Approval & Review</h1>
+          <h1 className={pageStyles.pageTitle}>Persetujuan Tugas</h1>
           <p className={pageStyles.pageSubtitle}>
             Setujui pekerjaan yang sudah dikirim, atau kembalikan menjadi Revisi bila perlu perbaikan.
           </p>
@@ -172,28 +172,28 @@ export default function ApprovalsPage() {
           className={[pageStyles.tabBtn, tab === 'submitted' ? pageStyles.tabBtnActive : ''].join(' ')}
           onClick={() => setTab('submitted')}
         >
-          Task Menunggu Approval
+          Tugas Menunggu Persetujuan
         </button>
         <button
           type="button"
           className={[pageStyles.tabBtn, tab === 'approved' ? pageStyles.tabBtnActive : ''].join(' ')}
           onClick={() => setTab('approved')}
         >
-          Task Approved (Buka Revisi)
+          Tugas Disetujui (Buka Revisi)
         </button>
         <button
           type="button"
           className={[pageStyles.tabBtn, tab === 'worklogs' ? pageStyles.tabBtnActive : ''].join(' ')}
           onClick={() => setTab('worklogs')}
         >
-          Worklog Perlu Review
+          Worklog Menunggu Review
         </button>
       </div>
 
       <div className={pageStyles.filterBar}>
         <Input
           label="Cari"
-          placeholder={tab === 'worklogs' ? 'Cari worklog / pegawai...' : 'Cari judul task...'}
+          placeholder={tab === 'worklogs' ? 'Cari worklog / pegawai...' : 'Cari judul tugas...'}
           value={filters.search}
           onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
         />
@@ -226,11 +226,11 @@ export default function ApprovalsPage() {
           </Select>
         )}
         <Select
-          label="Project"
+          label="Proyek"
           value={filters.project_id}
           onChange={(e) => setFilters((f) => ({ ...f, project_id: e.target.value }))}
         >
-          <option value="">{filters.unit_id ? 'Semua Project Unit' : 'Semua Project'}</option>
+          <option value="">{filters.unit_id ? 'Semua Proyek Unit' : 'Semua Proyek'}</option>
           {scopedProjects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -258,8 +258,8 @@ export default function ApprovalsPage() {
       ) : tab === 'worklogs' ? (
         worklogs.length === 0 ? (
           <EmptyState
-            title="Tidak ada worklog menunggu review"
-            description="Semua worklog yang tercatat sudah ditinjau."
+            title="Tidak ada worklog yang menunggu review"
+            description="Semua worklog sudah direview."
           />
         ) : (
           <div className={pageStyles.grid2}>
@@ -281,7 +281,7 @@ export default function ApprovalsPage() {
                 <p style={{ fontSize: 'var(--font-size-sm)' }}>{w.description}</p>
                 <div className={pageStyles.rowBetween}>
                   <span className={pageStyles.muted}>
-                    {w.user?.nama_karyawan || w.user_id} · Progres {w.progress_percent}%
+                    {w.user?.nama_karyawan || w.user_id} · Progress {w.progress_percent}%
                   </span>
                   <div className={pageStyles.rowGap}>
                     <Button
@@ -308,8 +308,8 @@ export default function ApprovalsPage() {
           title="Antrean kosong"
           description={
             tab === 'submitted'
-              ? 'Belum ada task berstatus Submitted yang menunggu persetujuan.'
-              : 'Belum ada task berstatus Approved.'
+              ? 'Belum ada tugas yang dikirim dan menunggu persetujuan.'
+              : 'Belum ada tugas yang sudah disetujui.'
           }
         />
       ) : (
@@ -353,7 +353,7 @@ export default function ApprovalsPage() {
                       size="sm"
                       onClick={() => openReview('task', t, TASK_STATUS.APPROVED)}
                     >
-                      <Check size={14} /> Approve
+                      <Check size={14} /> Setujui
                     </Button>
                   )}
                   <Button

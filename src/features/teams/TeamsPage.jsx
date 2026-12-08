@@ -100,7 +100,7 @@ export default function TeamsPage() {
     <div className={pageStyles.page}>
       <div className={pageStyles.pageHeader}>
         <div>
-          <h1 className={pageStyles.pageTitle}>Teams</h1>
+          <h1 className={pageStyles.pageTitle}>Tim</h1>
           <p className={pageStyles.pageSubtitle}>
             {unitName
               ? `Anggota unit ${unitName}`
@@ -183,7 +183,7 @@ export default function TeamsPage() {
                 </div>
 
                 <div className={styles.memberFoot}>
-                  <span className={styles.footLabel}>Login terakhir</span>
+                  <span className={styles.footLabel}>Terakhir masuk</span>
                   <span className={styles.footValue}>
                     {m.last_login ? formatDateTime(m.last_login) : 'Belum pernah login'}
                   </span>

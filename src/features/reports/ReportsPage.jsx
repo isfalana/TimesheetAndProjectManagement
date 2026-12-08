@@ -129,7 +129,7 @@ export default function ReportsPage() {
     const projectName = projects.find((p) => p.id === filters.project_id)?.name
     const userName = members.find((m) => m.id_nik === filters.user_id)?.nama_karyawan
     const periodLabel = { daily: 'Harian', weekly: 'Mingguan', monthly: 'Bulanan', custom: 'Kustom' }[filters.period] || filters.period
-    const title = tab === 'worklogs' ? 'Rekap Worklog' : tab === 'completeness' ? 'Kelengkapan Worklog' : 'Rekap Task'
+    const title = tab === 'worklogs' ? 'Rekap Worklog' : tab === 'completeness' ? 'Kelengkapan Worklog' : 'Rekap Tugas'
     return { unitName, projectName, userName, periodLabel, title }
   }, [filters, members, projects, tab, units])
 
@@ -137,7 +137,7 @@ export default function ReportsPage() {
     const rows = tab === 'tasks' ? tableItems : items
     if (tab === 'worklogs') {
       return {
-        headers: ['Tanggal', 'Pegawai', 'Unit', 'Task', 'Durasi', 'Progres', 'Review'],
+        headers: ['Tanggal', 'Pegawai', 'Unit', 'Tugas', 'Durasi', 'Progress', 'Review'],
         rows: rows.map((r) => [
           formatDate(r.work_date),
           r.user?.nama_karyawan || '-',
@@ -164,7 +164,7 @@ export default function ReportsPage() {
       }
     }
     return {
-      headers: ['Project', 'Judul Task', 'Unit', 'PIC', 'Prioritas', 'Status', 'Progres', 'Est./Realisasi', 'Deadline'],
+      headers: ['Proyek', 'Judul Tugas', 'Unit', 'PIC', 'Prioritas', 'Status', 'Progress', 'Est./Realisasi', 'Deadline'],
       rows: rows.map((r) => [
         r.project?.name || '-',
         r.title || '-',
@@ -196,12 +196,12 @@ export default function ReportsPage() {
       ].filter(Boolean).join(' ')
       const filterText = [
         exportMeta.unitName ? `Unit: ${exportMeta.unitName}` : 'Unit: Semua',
-        exportMeta.projectName ? `Project: ${exportMeta.projectName}` : null,
+        exportMeta.projectName ? `Proyek: ${exportMeta.projectName}` : null,
         exportMeta.userName ? `Pegawai: ${exportMeta.userName}` : null,
       ].filter(Boolean).join(' | ')
 
       const summaryHtml = tab === 'tasks' && data?.summary
-        ? `<div class="summary"><div class="card"><div class="label">Total Task</div><div class="value">${data.summary.total_tasks}</div></div><div class="card"><div class="label">Estimasi / Realisasi</div><div class="value">${formatMinutes(data.summary.total_estimated_minutes)} / ${formatMinutes(data.summary.total_actual_minutes)}</div></div><div class="card"><div class="label">Melewati Tenggat</div><div class="value danger">${data.summary.overdue_count}</div></div></div>`
+        ? `<div class="summary"><div class="card"><div class="label">Total Tugas</div><div class="value">${data.summary.total_tasks}</div></div><div class="card"><div class="label">Estimasi / Realisasi</div><div class="value">${formatMinutes(data.summary.total_estimated_minutes)} / ${formatMinutes(data.summary.total_actual_minutes)}</div></div><div class="card"><div class="label">Melewati Deadline</div><div class="value danger">${data.summary.overdue_count}</div></div></div>`
         : tab === 'worklogs' && data?.summary
           ? `<div class="summary"><div class="card"><div class="label">Total Worklog</div><div class="value">${data.summary.total_worklogs}</div></div><div class="card"><div class="label">Total Jam Kerja</div><div class="value">${formatMinutes(data.summary.total_minutes)}</div></div><div class="card"><div class="label">Pegawai Aktif</div><div class="value">${data.summary.unique_users}</div></div></div>`
           : ''
@@ -219,7 +219,7 @@ export default function ReportsPage() {
         @media print{body{margin:10mm;}}
       </style></head><body>
         <h1>${exportMeta.title}</h1>
-        <p class="sub">Timesheet Management System - RS Permata Cirebon</p>
+        <p class="sub">Sistem Timesheet - RS Permata Cirebon</p>
         <div class="meta">${periodText ? `Periode: ${periodText}<br/>` : ''}${filterText}<br/>Dicetak: ${formatDate(new Date().toISOString())}</div>
         ${summaryHtml}
         ${tableHtml}
@@ -259,7 +259,7 @@ export default function ReportsPage() {
   const taskColumns = [
     {
       key: 'project',
-      header: 'Project',
+      header: 'Proyek',
       // Satu baris Project membawahi semua task di dalamnya (rowspan)
       groupStart: (row, idx, data) => {
         const key = row.project?.id ?? row.project?.name ?? null
@@ -276,12 +276,12 @@ export default function ReportsPage() {
       },
       render: (r) => <strong>{r.project?.name || '-'}</strong>,
     },
-    { key: 'title', header: 'Judul Task', render: (r) => r.title },
+    { key: 'title', header: 'Judul Tugas', render: (r) => r.title },
     { key: 'unit', header: 'Unit', render: (r) => r.unit?.nama_unit || '-' },
     { key: 'assignee', header: 'PIC', render: (r) => r.assignee?.nama_karyawan || '-' },
     { key: 'priority', header: 'Prioritas', render: (r) => <PriorityBadge priority={r.priority} /> },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-    { key: 'progress_percent', header: 'Progres', render: (r) => `${r.progress_percent}%` },
+    { key: 'progress_percent', header: 'Progress', render: (r) => `${r.progress_percent}%` },
     {
       key: 'duration',
       header: 'Est. / Realisasi',
@@ -303,9 +303,9 @@ export default function ReportsPage() {
     { key: 'work_date', header: 'Tanggal', render: (r) => formatDate(r.work_date) },
     { key: 'user', header: 'Pegawai', render: (r) => r.user?.nama_karyawan || '-' },
     { key: 'unit', header: 'Unit', render: (r) => r.unit?.nama_unit || '-' },
-    { key: 'task', header: 'Task', render: (r) => r.task?.title || '-' },
+    { key: 'task', header: 'Tugas', render: (r) => r.task?.title || '-' },
     { key: 'duration_minutes', header: 'Durasi', render: (r) => formatMinutes(r.duration_minutes) },
-    { key: 'progress_percent', header: 'Progres', render: (r) => `${r.progress_percent}%` },
+    { key: 'progress_percent', header: 'Progress', render: (r) => `${r.progress_percent}%` },
     {
       key: 'approval_status',
       header: 'Review',
@@ -343,7 +343,7 @@ export default function ReportsPage() {
         <div>
           <h1 className={pageStyles.pageTitle}>Laporan & Ekspor</h1>
           <p className={pageStyles.pageSubtitle}>
-            Rekapitulasi task, realisasi worklog, dan kedisiplinan pengisian harian.
+Rekapitulasi tugas, realisasi jam kerja, dan kedisiplinan pengisian harian.
           </p>
         </div>
         <div className={pageStyles.rowGap} style={{ alignItems: 'flex-end' }}>
@@ -368,21 +368,21 @@ export default function ReportsPage() {
           className={[pageStyles.tabBtn, tab === 'tasks' ? pageStyles.tabBtnActive : ''].join(' ')}
           onClick={() => setTab('tasks')}
         >
-          Rekap Task
+Rekap Tugas
         </button>
         <button
           type="button"
           className={[pageStyles.tabBtn, tab === 'worklogs' ? pageStyles.tabBtnActive : ''].join(' ')}
           onClick={() => setTab('worklogs')}
         >
-          Rekap Worklog
+Rekap Worklog
         </button>
         <button
           type="button"
           className={[pageStyles.tabBtn, tab === 'completeness' ? pageStyles.tabBtnActive : ''].join(' ')}
           onClick={() => setTab('completeness')}
         >
-          Kelengkapan Worklog
+Kelengkapan Worklog
         </button>
       </div>
 
@@ -438,11 +438,11 @@ export default function ReportsPage() {
           </Select>
         )}
         <Select
-          label="Project"
+          label="Proyek"
           value={filters.project_id}
           onChange={(e) => setFilters((f) => ({ ...f, project_id: e.target.value }))}
         >
-          <option value="">{filters.unit_id ? 'Semua Project Unit' : 'Semua Project'}</option>
+          <option value="">{filters.unit_id ? 'Semua Proyek Unit' : 'Semua Proyek'}</option>
           {scopedProjects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -466,7 +466,7 @@ export default function ReportsPage() {
         {tab === 'tasks' && (
           <>
             <Select
-              label="Status Task"
+              label="Status Tugas"
               value={filters.status}
               onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
             >
@@ -478,11 +478,11 @@ export default function ReportsPage() {
               ))}
             </Select>
             <Select
-              label="Pola Kerja"
+              label="Jenis Pekerjaan"
               value={filters.work_mode}
               onChange={(e) => setFilters((f) => ({ ...f, work_mode: e.target.value }))}
             >
-              <option value="">Semua Pola</option>
+              <option value="">Semua Jenis</option>
               {Object.entries(WORK_MODE_LABELS).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -501,7 +501,7 @@ export default function ReportsPage() {
         <>
           {tab === 'tasks' && data?.summary && (
             <div className={pageStyles.grid3}>
-              <Card title="Total Task">
+              <Card title="Total Tugas">
                 <strong style={{ fontSize: 'var(--font-size-3xl)' }}>
                   {data.summary.total_tasks}
                 </strong>
@@ -512,7 +512,7 @@ export default function ReportsPage() {
                   {formatMinutes(data.summary.total_actual_minutes)}
                 </strong>
               </Card>
-              <Card title="Melewati Tenggat">
+              <Card title="Melewati Deadline">
                 <strong style={{ fontSize: 'var(--font-size-3xl)', color: 'var(--color-error)' }}>
                   {data.summary.overdue_count}
                 </strong>
@@ -522,7 +522,7 @@ export default function ReportsPage() {
 
           {tab === 'worklogs' && data?.summary && (
             <div className={pageStyles.grid3}>
-              <Card title="Total Catatan Worklog">
+              <Card title="Total Worklog">
                 <strong style={{ fontSize: 'var(--font-size-3xl)' }}>
                   {data.summary.total_worklogs}
                 </strong>

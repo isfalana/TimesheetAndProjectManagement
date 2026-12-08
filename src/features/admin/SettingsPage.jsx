@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Save } from 'lucide-react'
 import { settingService, workspaceService } from '@/services/api'
 import { PERMISSION_LABELS } from '@/constants/permissions'
+import { ROLE_LABELS } from '@/constants/roles'
 import { AlertBanner, LoadingSpinner, useToast } from '@/components/feedback'
 import { Badge, Button, Card, Input } from '@/components/ui'
 import pageStyles from '@/styles/page.module.css'
@@ -164,7 +165,9 @@ export default function SettingsPage() {
             <div className={pageStyles.stack}>
               {Object.entries(rolePerms).map(([roleKey, perms]) => (
                 <div key={roleKey}>
-                  <strong style={{ display: 'block', marginBottom: 6 }}>{roleKey.replaceAll('_', ' ')}</strong>
+                  <strong style={{ display: 'block', marginBottom: 6 }}>
+                    {ROLE_LABELS[roleKey] || roleKey.replaceAll('_', ' ')}
+                  </strong>
                   <div className={pageStyles.rowGap} style={{ flexWrap: 'wrap' }}>
                     {(Array.isArray(perms) ? perms : []).map((perm) => (
                       <Badge key={perm} tone="neutral" soft>

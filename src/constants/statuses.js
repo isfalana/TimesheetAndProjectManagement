@@ -7,11 +7,11 @@ export const TASK_STATUS = {
 }
 
 export const TASK_STATUS_META = {
-  [TASK_STATUS.DRAFT]: { label: 'Draft', tone: 'neutral' },
-  [TASK_STATUS.IN_PROGRESS]: { label: 'In Progress', tone: 'info' },
-  [TASK_STATUS.SUBMITTED]: { label: 'Submitted', tone: 'secondary' },
-  [TASK_STATUS.APPROVED]: { label: 'Approved', tone: 'success' },
-  [TASK_STATUS.REVISION]: { label: 'Revision', tone: 'warning' },
+  [TASK_STATUS.DRAFT]: { label: 'Draf', tone: 'neutral' },
+  [TASK_STATUS.IN_PROGRESS]: { label: 'Sedang Dikerjakan', tone: 'info' },
+  [TASK_STATUS.SUBMITTED]: { label: 'Menunggu Persetujuan', tone: 'secondary' },
+  [TASK_STATUS.APPROVED]: { label: 'Disetujui', tone: 'success' },
+  [TASK_STATUS.REVISION]: { label: 'Revisi', tone: 'warning' },
 }
 
 export const PROJECT_STATUS = {
@@ -23,11 +23,11 @@ export const PROJECT_STATUS = {
 }
 
 export const PROJECT_STATUS_META = {
-  [PROJECT_STATUS.PLANNING]: { label: 'Planning', tone: 'neutral' },
-  [PROJECT_STATUS.ACTIVE]: { label: 'Active', tone: 'info' },
-  [PROJECT_STATUS.ON_HOLD]: { label: 'On Hold', tone: 'warning' },
-  [PROJECT_STATUS.COMPLETED]: { label: 'Completed', tone: 'success' },
-  [PROJECT_STATUS.ARCHIVED]: { label: 'Archived', tone: 'neutral' },
+  [PROJECT_STATUS.PLANNING]: { label: 'Perencanaan', tone: 'neutral' },
+  [PROJECT_STATUS.ACTIVE]: { label: 'Berjalan', tone: 'info' },
+  [PROJECT_STATUS.ON_HOLD]: { label: 'Ditunda', tone: 'warning' },
+  [PROJECT_STATUS.COMPLETED]: { label: 'Selesai', tone: 'success' },
+  [PROJECT_STATUS.ARCHIVED]: { label: 'Diarsipkan', tone: 'neutral' },
 }
 
 export const WORK_MODE = {
@@ -48,10 +48,10 @@ export const PRIORITY = {
 }
 
 export const PRIORITY_META = {
-  [PRIORITY.LOW]: { label: 'Low', tone: 'neutral' },
-  [PRIORITY.MEDIUM]: { label: 'Medium', tone: 'info' },
-  [PRIORITY.HIGH]: { label: 'High', tone: 'warning' },
-  [PRIORITY.URGENT]: { label: 'Urgent', tone: 'error' },
+  [PRIORITY.LOW]: { label: 'Rendah', tone: 'neutral' },
+  [PRIORITY.MEDIUM]: { label: 'Sedang', tone: 'info' },
+  [PRIORITY.HIGH]: { label: 'Tinggi', tone: 'warning' },
+  [PRIORITY.URGENT]: { label: 'Mendesak', tone: 'error' },
 }
 
 export const WORKLOG_APPROVAL_STATUS = {
@@ -62,7 +62,7 @@ export const WORKLOG_APPROVAL_STATUS = {
 
 export const WORKLOG_APPROVAL_META = {
   [WORKLOG_APPROVAL_STATUS.RECORDED]: { label: 'Tercatat', tone: 'info' },
-  [WORKLOG_APPROVAL_STATUS.APPROVED]: { label: 'Approved', tone: 'success' },
+  [WORKLOG_APPROVAL_STATUS.APPROVED]: { label: 'Disetujui', tone: 'success' },
   [WORKLOG_APPROVAL_STATUS.REVISION]: { label: 'Revisi', tone: 'warning' },
 }
 

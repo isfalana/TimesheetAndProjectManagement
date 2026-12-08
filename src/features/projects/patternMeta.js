@@ -8,7 +8,7 @@ export const PATTERN_META = {
   [WORK_MODE.PROJECT]: {
     name: 'PROYEK',
     shortLabel: 'Proyek',
-    description: 'Ada target & tenggat, dikerjakan sampai selesai',
+    description: 'Ada target & deadline, dikerjakan sampai selesai',
     example: 'Contoh: bikin aplikasi, pengadaan, renovasi',
   },
   [WORK_MODE.ROUTINE]: {

@@ -172,7 +172,7 @@ export default function WorkspacesPage() {
     <div className={pageStyles.page}>
       <div className={pageStyles.pageHeader}>
         <div>
-          <h1 className={pageStyles.pageTitle}>Master Workspace</h1>
+          <h1 className={pageStyles.pageTitle}>Daftar Workspace</h1>
           <p className={pageStyles.pageSubtitle}>
             Kelola workspace organisasi sebagai wadah induk bagi unit kerja di rumah sakit.
           </p>
@@ -220,7 +220,7 @@ export default function WorkspacesPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? `Edit Workspace ${editing.name}` : 'Tambah Workspace Baru'}
+        title={editing ? `Ubah Workspace ${editing.name}` : 'Tambah Workspace Baru'}
         size="md"
         footer={
           <>
@@ -288,7 +288,7 @@ export default function WorkspacesPage() {
             <div className={styles.warningBanner}>
               <Info size={16} style={{ flexShrink: 0, marginTop: 1 }} />
               <span>
-                Workspace ini masih memiliki <strong>{unitCount} unit</strong>. Menonaktifkan
+                Ruang kerja ini masih memiliki <strong>{unitCount} unit</strong>. Menonaktifkan
                 workspace <strong>tidak</strong> otomatis menonaktifkan unit di dalamnya — unit
                 tetap aktif sampai Anda mengubahnya di Master Unit.
               </span>

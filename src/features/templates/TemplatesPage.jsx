@@ -183,7 +183,7 @@ export default function TemplatesPage() {
         title: useForm.title.trim() || undefined,
         deadline: useForm.deadline || null,
       })
-      toast.success('Task berhasil dibuat dari template')
+      toast.success('Tugas berhasil dibuat dari template')
       setUseModal({ open: false, template: null })
       navigate(`/tasks/${task.id}`, { state: taskDetailState })
     } catch (err) {
@@ -199,7 +199,7 @@ export default function TemplatesPage() {
         <div>
           <h1 className={pageStyles.pageTitle}>Template Aktivitas Rutin</h1>
           <p className={pageStyles.pageSubtitle}>
-            Konfigurasi template aktivitas rutin untuk membuat task aktivitas. Task dibuat sekali,
+            Konfigurasi template kegiatan rutin untuk membuat tugas. Tugas dibuat sekali,
             lalu pencatatan harian dilakukan lewat worklog.
           </p>
         </div>
@@ -229,7 +229,7 @@ export default function TemplatesPage() {
                     {TEMPLATE_FREQUENCY_LABELS[tpl.frequency] || tpl.frequency}
                   </Badge>
                   <Badge tone={tpl.unit_id ? 'info' : 'secondary'} soft>
-                    {tpl.unit?.nama_unit || 'Global'}
+                    {tpl.unit?.nama_unit || 'Semua Unit'}
                   </Badge>
                 </div>
 
@@ -300,7 +300,7 @@ export default function TemplatesPage() {
               value={form.unit_id}
               onChange={(e) => setForm((f) => ({ ...f, unit_id: e.target.value }))}
             >
-              <option value="">Global (Semua Unit)</option>
+              <option value="">Semua Unit</option>
               {units.map((u) => (
                 <option key={u.id_unit} value={u.id_unit}>
                   {u.nama_unit}
@@ -352,26 +352,26 @@ export default function TemplatesPage() {
       <Modal
         open={useModal.open}
         onClose={() => setUseModal({ open: false, template: null })}
-        title={`Buat Task dari "${useModal.template?.name || ''}"`}
+        title={`Buat Tugas dari "${useModal.template?.name || ''}"`}
         footer={
           <>
             <Button variant="ghost" onClick={() => setUseModal({ open: false, template: null })}>
               Batal
             </Button>
             <Button type="submit" form="use-tpl-form" loading={creatingTask}>
-              Buat Task
+              Buat Tugas
             </Button>
           </>
         }
       >
         <form id="use-tpl-form" onSubmit={handleCreateFromTemplate} className={pageStyles.stack}>
           <Select
-            label="Project Tujuan"
+            label="Proyek Tujuan"
             value={useForm.project_id}
             onChange={(e) => setUseForm((f) => ({ ...f, project_id: e.target.value }))}
             required
           >
-            <option value="">Pilih Project</option>
+            <option value="">Pilih Proyek</option>
             {projectsForTemplate(useModal.template, projects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -379,7 +379,7 @@ export default function TemplatesPage() {
             ))}
           </Select>
           <Input
-            label="Judul Task"
+            label="Judul Tugas"
             value={useForm.title}
             onChange={(e) => setUseForm((f) => ({ ...f, title: e.target.value }))}
             required

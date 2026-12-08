@@ -176,7 +176,7 @@ export default function ProfilePage() {
 
           <Card
             title="Keamanan Sesi"
-            subtitle="Akhiri semua sesi aktif pada perangkat lain"
+            subtitle="Akhiri semua sesi aktif pada rolegkat lain"
           >
             <div className={pageStyles.rowBetween}>
               <div className={pageStyles.rowGap}>
@@ -204,7 +204,7 @@ export default function ProfilePage() {
         onConfirm={handleLogoutAll}
         loading={loggingOutAll}
         title="Keluar dari Semua Sesi"
-        message="Semua sesi aktif di perangkat lain akan diakhiri dan Anda perlu masuk kembali. Lanjutkan?"
+        message="Semua sesi aktif di rolegkat lain akan diakhiri dan Anda perlu masuk kembali. Lanjutkan?"
         confirmLabel="Ya, Akhiri Semua Sesi"
       />
     </div>

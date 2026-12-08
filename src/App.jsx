@@ -35,7 +35,7 @@ export default function App() {
 
               <Route element={<ProtectedRoute />}>
                 <Route element={<AppLayout />}>
-                  <Route path="/" element={<Navigate to="/timesheet" replace />} />
+                  <Route path="/" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/timesheet" element={<TimesheetWorkspacePage />} />
                   <Route path="/worklogs" element={<TimesheetWorkspacePage />} />
                   <Route path="/spaces" element={<SpacesPage />} />
@@ -65,7 +65,7 @@ export default function App() {
                 </Route>
               </Route>
 
-              <Route path="*" element={<Navigate to="/timesheet" replace />} />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
           </TimerProvider>
         </AuthProvider>
