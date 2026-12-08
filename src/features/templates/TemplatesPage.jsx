@@ -8,7 +8,7 @@ import {
   TEMPLATE_FREQUENCY_LABELS,
 } from '@/constants/statuses'
 import { formatMinutes } from '@/lib/format'
-import { projectService, templateService, unitService } from '@/services/api'
+import { projectService, templateService, unitService, userService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
 import {
   Badge,
@@ -17,9 +17,11 @@ import {
   ConfirmDialog,
   Input,
   Modal,
+  MultiAssigneePicker,
   Select,
   Textarea,
 } from '@/components/ui'
+import { createTasksPerAssignee } from '@/features/tasks/createTasksPerAssignee'
 import pageStyles from '@/styles/page.module.css'
 
 const EMPTY_FORM = {
@@ -52,6 +54,7 @@ export default function TemplatesPage() {
   const [templates, setTemplates] = useState([])
   const [projects, setProjects] = useState([])
   const [units, setUnits] = useState([])
+  const [members, setMembers] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -61,7 +64,12 @@ export default function TemplatesPage() {
   const [saving, setSaving] = useState(false)
 
   const [useModal, setUseModal] = useState({ open: false, template: null })
-  const [useForm, setUseForm] = useState({ project_id: '', title: '', deadline: '' })
+  const [useForm, setUseForm] = useState({
+    project_id: '',
+    assignee_ids: [],
+    title: '',
+    deadline: '',
+  })
   const [creatingTask, setCreatingTask] = useState(false)
 
   const [deleteTarget, setDeleteTarget] = useState(null)
@@ -78,11 +86,19 @@ export default function TemplatesPage() {
       if (roleName === ROLES.ADMIN) {
         reqs.push(unitService.list({ limit: 100, is_active: true }))
       }
+      if (roleName !== ROLES.STAFF) {
+        reqs.push(userService.list({ limit: 100, is_active: true }))
+      }
       const res = await Promise.all(reqs)
       setTemplates(res[0]?.items || [])
       setProjects(res[1]?.items || [])
+      let idx = 2
       if (roleName === ROLES.ADMIN) {
-        setUnits(res[2]?.items || [])
+        setUnits(res[idx]?.items || [])
+        idx += 1
+      }
+      if (roleName !== ROLES.STAFF) {
+        setMembers(res[idx]?.items || [])
       }
     } catch (err) {
       setError(err.userMessage || 'Gagal memuat template aktivitas')
@@ -167,25 +183,54 @@ export default function TemplatesPage() {
     const eligible = projectsForTemplate(tpl, projects)
     setUseForm({
       project_id: eligible[0]?.id || '',
+      assignee_ids: [],
       title: tpl.name,
       deadline: '',
     })
     setUseModal({ open: true, template: tpl })
   }
 
+  const selectedUseProject = projects.find((p) => p.id === useForm.project_id)
+  const eligibleUseMembers = selectedUseProject
+    ? members.filter((m) => m.id_unit === selectedUseProject.unit_id)
+    : members
+
   const handleCreateFromTemplate = async (e) => {
     e.preventDefault()
     if (!useModal.template) return
     setCreatingTask(true)
     try {
-      const task = await templateService.createTask(useModal.template.id, {
-        project_id: useForm.project_id,
-        title: useForm.title.trim() || undefined,
-        deadline: useForm.deadline || null,
+      const { createdCount, createdTasks, failedIds, failedDetails } = await createTasksPerAssignee({
+        assigneeIds: roleName !== ROLES.STAFF ? useForm.assignee_ids : [],
+        members: eligibleUseMembers,
+        createOne: (assigneeId) =>
+          templateService.createTask(useModal.template.id, {
+            project_id: useForm.project_id,
+            title: useForm.title.trim() || undefined,
+            deadline: useForm.deadline || null,
+            ...(assigneeId ? { assignee_id: assigneeId } : {}),
+          }),
       })
-      toast.success('Tugas berhasil dibuat dari template')
+
+      if (failedIds.length > 0) {
+        toast.warning(
+          `${createdCount} tugas berhasil dibuat, ${failedIds.length} gagal (${failedDetails[0].name}: ${failedDetails[0].message})`,
+        )
+        setUseForm((f) => ({ ...f, assignee_ids: failedIds }))
+        return
+      }
+
+      toast.success(
+        createdCount > 1
+          ? `${createdCount} tugas berhasil dibuat dari template (1 tugas per penanggung jawab)`
+          : 'Tugas berhasil dibuat dari template',
+      )
       setUseModal({ open: false, template: null })
-      navigate(`/tasks/${task.id}`, { state: taskDetailState })
+      if (createdCount === 1 && createdTasks[0]?.id) {
+        navigate(`/tasks/${createdTasks[0].id}`, { state: taskDetailState })
+      } else {
+        navigate(`/tasks?project_id=${useForm.project_id}`)
+      }
     } catch (err) {
       toast.error(err.userMessage)
     } finally {
@@ -359,7 +404,9 @@ export default function TemplatesPage() {
               Batal
             </Button>
             <Button type="submit" form="use-tpl-form" loading={creatingTask}>
-              Buat Tugas
+              {roleName !== ROLES.STAFF && useForm.assignee_ids.length > 1
+                ? `Buat ${useForm.assignee_ids.length} Tugas`
+                : 'Buat Tugas'}
             </Button>
           </>
         }
@@ -368,7 +415,9 @@ export default function TemplatesPage() {
           <Select
             label="Proyek Tujuan"
             value={useForm.project_id}
-            onChange={(e) => setUseForm((f) => ({ ...f, project_id: e.target.value }))}
+            onChange={(e) =>
+              setUseForm((f) => ({ ...f, project_id: e.target.value, assignee_ids: [] }))
+            }
             required
           >
             <option value="">Pilih Proyek</option>
@@ -378,6 +427,14 @@ export default function TemplatesPage() {
               </option>
             ))}
           </Select>
+          {roleName !== ROLES.STAFF && (
+            <MultiAssigneePicker
+              label="Penanggung Jawab (PIC)"
+              members={eligibleUseMembers}
+              value={useForm.assignee_ids}
+              onChange={(ids) => setUseForm((f) => ({ ...f, assignee_ids: ids }))}
+            />
+          )}
           <Input
             label="Judul Tugas"
             value={useForm.title}

@@ -109,14 +109,22 @@ export const taskService = {
     const res = await http.post(`/tasks/${taskId}/comments`, payload)
     return res.data.data
   },
-  async uploadAttachment(taskId, file, worklogId = null) {
+  async uploadAttachment(taskId, file) {
     const form = new FormData()
     form.append('file', file)
-    if (worklogId) form.append('worklog_id', worklogId)
     const res = await http.post(`/tasks/${taskId}/attachments`, form, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
     return res.data.data
+  },
+  async fetchAttachmentBlobUrl(taskId, attachmentId, mimeType) {
+    const res = await http.get(`/tasks/${taskId}/attachments/${attachmentId}/download`, {
+      responseType: 'blob',
+    })
+    const blob = new Blob([res.data], {
+      type: mimeType || res.headers['content-type'] || 'application/octet-stream',
+    })
+    return window.URL.createObjectURL(blob)
   },
   async downloadAttachment(taskId, attachmentId, filename) {
     const res = await http.get(`/tasks/${taskId}/attachments/${attachmentId}/download`, {

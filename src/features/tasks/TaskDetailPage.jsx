@@ -5,6 +5,7 @@ import {
   Check,
   Clock,
   Download,
+  Eye,
   Paperclip,
   Pencil,
   Plus,
@@ -30,6 +31,10 @@ import {
   getTodayDateInput,
 } from '@/lib/format'
 import { computeSubtaskProgress } from '@/lib/taskProgress'
+import {
+  validateWorklogDescription,
+  validateWorklogProgress,
+} from '@/lib/worklogValidation'
 import { useTimer } from '@/app/providers/timerContext'
 import { taskService, userService, worklogService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
@@ -65,7 +70,7 @@ export default function TaskDetailPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { user, roleName } = useAuth()
-  const { timer, elapsedSeconds } = useTimer()
+  const { timer, elapsedSeconds, startTimer, setViewMode } = useTimer()
   const toast = useToast()
   const backTo = location.state?.from || '/tasks'
   const backLabel =
@@ -84,7 +89,7 @@ export default function TaskDetailPage() {
   const [worklogForm, setWorklogForm] = useState({
     work_date: getTodayDateInput(),
     duration_minutes: 60,
-    progress_percent: 0,
+    progress_percent: '',
     description: '',
     obstacles: '',
     next_reminder: '',
@@ -93,9 +98,10 @@ export default function TaskDetailPage() {
   const [savingWorklog, setSavingWorklog] = useState(false)
   const [worklogWarnings, setWorklogWarnings] = useState([])
 
-  // Attachment
+  // Attachment (task-level evidence in task_attachment)
   const [uploading, setUploading] = useState(false)
-  const [uploadingWorklogId, setUploadingWorklogId] = useState(null)
+  const [previewAttachment, setPreviewAttachment] = useState(null)
+  const [loadingPreviewId, setLoadingPreviewId] = useState(null)
 
   // Status Transition Modal
   const [statusModal, setStatusModal] = useState({ open: false, targetStatus: '' })
@@ -120,12 +126,18 @@ export default function TaskDetailPage() {
     setError('')
     try {
       const data = await taskService.getById(id)
+      const loadedHasSubtasks = (data.subtasks || []).length > 0
+      const loadedProgress = Number(data.progress_percent ?? 0)
       setTask(data)
       setWorklogForm((prev) => ({
         ...prev,
-        progress_percent: data.progress_percent ?? 0,
+        progress_percent: loadedHasSubtasks
+          ? loadedProgress
+          : loadedProgress >= 100
+            ? 100
+            : '',
       }))
-      setStatusProgress(data.progress_percent ?? 0)
+      setStatusProgress(loadedProgress)
       setResultSummary(data.result_summary || '')
     } catch (err) {
       setError(err.userMessage || 'Gagal memuat detail task')
@@ -138,6 +150,16 @@ export default function TaskDetailPage() {
     const timerId = setTimeout(loadTask, 0)
     return () => clearTimeout(timerId)
   }, [loadTask])
+
+  useEffect(() => {
+    const handleWorklogSaved = (event) => {
+      if (event.detail?.taskId === id) {
+        loadTask()
+      }
+    }
+    window.addEventListener('timesheet:worklog-saved', handleWorklogSaved)
+    return () => window.removeEventListener('timesheet:worklog-saved', handleWorklogSaved)
+  }, [id, loadTask])
 
   const isLockedForStaff =
     roleName === ROLES.STAFF && task?.status === TASK_STATUS.APPROVED
@@ -349,6 +371,21 @@ export default function TaskDetailPage() {
 
   const handleAddWorklog = async (e) => {
     e.preventDefault()
+    const progressCheck = validateWorklogProgress({
+      rawValue: worklogForm.progress_percent,
+      currentProgress: task?.progress_percent ?? 0,
+      hasSubtasks: (task?.subtasks || []).length > 0,
+    })
+    if (!progressCheck.isValid) {
+      toast.error(progressCheck.submitError || 'Nilai progress terbaru tidak valid')
+      return
+    }
+    const descCheck = validateWorklogDescription(worklogForm.description)
+    if (!descCheck.isValid) {
+      toast.error('Uraian pekerjaan harus berisi minimal 100 karakter')
+      return
+    }
+
     setSavingWorklog(true)
     setWorklogWarnings([])
     try {
@@ -386,10 +423,15 @@ export default function TaskDetailPage() {
   const handleUploadFile = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Ukuran lampiran maksimal 5 MB')
+      e.target.value = ''
+      return
+    }
     setUploading(true)
     try {
       await taskService.uploadAttachment(task.id, file)
-      toast.success('Lampiran berhasil diunggah')
+      toast.success('Lampiran bukti berhasil diunggah')
       loadTask()
     } catch (err) {
       toast.error(err.userMessage)
@@ -399,25 +441,33 @@ export default function TaskDetailPage() {
     }
   }
 
-  const handleUploadWorklogFile = async (e, worklogId) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Ukuran lampiran maksimal 5 MB')
-      e.target.value = ''
-      return
+  const handleClosePreview = () => {
+    if (previewAttachment?.url) {
+      window.URL.revokeObjectURL(previewAttachment.url)
     }
+    setPreviewAttachment(null)
+  }
 
-    setUploadingWorklogId(worklogId)
+  const handlePreviewAttachment = async (att) => {
+    setLoadingPreviewId(att.id)
     try {
-      await taskService.uploadAttachment(task.id, file, worklogId)
-      toast.success('Bukti worklog berhasil diunggah')
-      loadTask()
+      const url = await taskService.fetchAttachmentBlobUrl(task.id, att.id, att.mime_type)
+      const isInlinePreviewable =
+        att.mime_type?.startsWith('image/') || att.mime_type === 'application/pdf'
+      if (isInlinePreviewable) {
+        setPreviewAttachment({
+          name: att.original_name,
+          mimeType: att.mime_type,
+          url,
+        })
+      } else {
+        window.open(url, '_blank', 'noopener,noreferrer')
+        setTimeout(() => window.URL.revokeObjectURL(url), 60000)
+      }
     } catch (err) {
-      toast.error(err.userMessage)
+      toast.error(err.userMessage || 'Gagal membuka lampiran bukti')
     } finally {
-      setUploadingWorklogId(null)
-      e.target.value = ''
+      setLoadingPreviewId(null)
     }
   }
 
@@ -441,13 +491,15 @@ export default function TaskDetailPage() {
     }
     if (timer) {
       if (timer.taskId !== task.id) {
-        toast.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan dulu di halaman Timesheet.`)
+        toast.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan atau tutup dulu popup timer.`)
+        setViewMode('compact')
       } else {
-        navigate('/timesheet', { state: { startTimerTaskId: task.id } })
+        setViewMode('compact')
       }
       return
     }
-    navigate('/timesheet', { state: { startTimerTaskId: task.id } })
+    startTimer(task)
+    toast.info(`Stopwatch dimulai: ${task.title}`)
   }
 
   if (loading) return <LoadingSpinner label="Memuat detail tugas..." />
@@ -457,7 +509,15 @@ export default function TaskDetailPage() {
   const actualMins = task.actual_minutes ?? task.actual_duration_minutes ?? 0
   const hasSubtasks = (task.subtasks || []).length > 0
   const completedSubtasks = (task.subtasks || []).filter((sub) => sub.is_completed).length
-  const taskAttachments = (task.attachments || []).filter((attachment) => !attachment.worklog_id)
+  const isTaskAssignee = Boolean(user?.id_nik && task.assignee_id && task.assignee_id === user.id_nik)
+  const canUploadEvidence = isTaskAssignee && task.status !== TASK_STATUS.APPROVED
+  const taskAttachments = task.attachments || []
+  const worklogProgressCheck = validateWorklogProgress({
+    rawValue: worklogForm.progress_percent,
+    currentProgress: task.progress_percent ?? 0,
+    hasSubtasks,
+  })
+  const worklogDescCheck = validateWorklogDescription(worklogForm.description)
 
   return (
     <div className={pageStyles.page}>
@@ -533,13 +593,17 @@ export default function TaskDetailPage() {
 
       {timer?.taskId === task.id && (
         <div className={pageStyles.itemCard} style={{ marginBottom: 'var(--space-4)' }}>
-          <strong>{timer.paused ? 'Timer dijeda' : 'Timer berjalan'}</strong>
-          <span className={pageStyles.muted} style={{ marginLeft: 10 }}>
-            {formatTimerHMS(elapsedSeconds)} · timer tetap berjalan saat Anda memperbarui subtask.
-          </span>
-          <Link to="/timesheet" style={{ marginLeft: 10, fontWeight: 600 }}>
-            Buka Timesheet untuk menyimpan worklog
-          </Link>
+          <div className={pageStyles.rowBetween}>
+            <div>
+              <strong>{timer.paused ? 'Stopwatch dijeda' : 'Stopwatch berjalan'}</strong>
+              <span className={pageStyles.muted} style={{ marginLeft: 10 }}>
+                {formatTimerHMS(elapsedSeconds)} · popup timer tetap mengikuti saat Anda membuka menu lain.
+              </span>
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => setViewMode('fullscreen')}>
+              Selesaikan &amp; Simpan
+            </Button>
+          </div>
         </div>
       )}
 
@@ -678,19 +742,14 @@ export default function TaskDetailPage() {
 
           {/* Daily Worklog Entry on this persistent Task */}
           {!isLockedForStaff && (
-            <Card
+              <Card
               title="Catatan Kegiatan Harian pada Tugas ini"
-              subtitle="Pencatatan manual tanpa timer. Catatan ini masuk ke riwayat tugas yang sama dengan catatan dari halaman Timesheet."
+              subtitle="Pencatatan manual tanpa timer, atau gunakan tombol Mulai Hitung Waktu untuk stopwatch."
             >
               {timer?.taskId === task.id && (
                 <AlertBanner
                   tone="info"
-                  message={
-                    <span>
-                      Timer tugas ini sedang berjalan. Untuk menyimpan sesi, gunakan panel worklog di{' '}
-                      <Link to="/timesheet">Timesheet</Link> agar durasinya tercatat otomatis.
-                    </span>
-                  }
+                  message="Stopwatch tugas ini sedang berjalan pada popup timer. Anda dapat menyimpan sesi langsung dari popup timer agar durasinya tercatat otomatis."
                 />
               )}
               {worklogWarnings.map((w, i) => (
@@ -722,12 +781,12 @@ export default function TaskDetailPage() {
                 <Input
                   label="Progress Terbaru (%)"
                   type="number"
-                  min={0}
-                  max={100}
+                  min={worklogProgressCheck.min}
+                  max={worklogProgressCheck.max}
+                  placeholder={!hasSubtasks ? `${worklogProgressCheck.min} – 100` : undefined}
                   value={worklogForm.progress_percent}
-                  hint={hasSubtasks
-                    ? 'Dihitung dari checklist subtask dan dapat disesuaikan manual'
-                    : undefined}
+                  error={worklogProgressCheck.error || undefined}
+                  hint={worklogProgressCheck.hint}
                   onChange={(e) =>
                     setWorklogForm((f) => ({ ...f, progress_percent: e.target.value }))
                   }
@@ -744,8 +803,16 @@ export default function TaskDetailPage() {
                 <div className={pageStyles.fullSpan}>
                   <Textarea
                     label="Uraian Pekerjaan Hari Ini"
-                    placeholder="Apa yang dikerjakan hari ini..."
+                    placeholder="Jelaskan pekerjaan yang dilakukan hari ini secara rinci (minimal 100 karakter)..."
                     value={worklogForm.description}
+                    error={worklogDescCheck.error}
+                    hint={
+                      worklogDescCheck.isValid ? (
+                        <span style={{ color: 'var(--color-text)' }}>
+                          {worklogDescCheck.labelText}
+                        </span>
+                      ) : undefined
+                    }
                     onChange={(e) =>
                       setWorklogForm((f) => ({ ...f, description: e.target.value }))
                     }
@@ -754,8 +821,8 @@ export default function TaskDetailPage() {
                 </div>
                 <div className={pageStyles.fullSpan}>
                   <Textarea
-                    label="Kendala Hari Ini"
-                    placeholder="Opsional: kendala yang dihadapi hari ini..."
+                    label="Kendala Hari Ini (Opsional)"
+                    placeholder="Catat kendala yang dihadapi jika ada..."
                     hint="Cukup dicatat di sini. Tidak perlu mengisi form catatan terpisah."
                     value={worklogForm.obstacles}
                     onChange={(e) =>
@@ -806,51 +873,9 @@ export default function TaskDetailPage() {
                         <StatusBadge status={w.approval_status} type="worklog" />
                       </div>
                     </div>
-                    <p>{w.description}</p>
-                    {(task.attachments || [])
-                      .filter((attachment) => attachment.worklog_id === w.id)
-                      .map((attachment) => (
-                        <div key={attachment.id} className={pageStyles.rowBetween}>
-                          <span className={pageStyles.muted}>{attachment.original_name}</span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              taskService.downloadAttachment(
-                                task.id,
-                                attachment.id,
-                                attachment.original_name,
-                              )
-                            }
-                            aria-label={`Unduh ${attachment.original_name}`}
-                          >
-                            <Download size={14} />
-                          </Button>
-                        </div>
-                      ))}
-                    {!isLockedForStaff && (
-                      <label
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          cursor: uploadingWorklogId ? 'not-allowed' : 'pointer',
-                          fontSize: 'var(--font-size-xs)',
-                          fontWeight: 600,
-                          color: 'var(--color-primary)',
-                        }}
-                      >
-                        <Paperclip size={13} />
-                        {uploadingWorklogId === w.id ? 'Mengunggah...' : 'Lampirkan Bukti'}
-                        <input
-                          type="file"
-                          hidden
-                          accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.csv,.docx,.xlsx"
-                          disabled={Boolean(uploadingWorklogId)}
-                          onChange={(e) => handleUploadWorklogFile(e, w.id)}
-                        />
-                      </label>
-                    )}
+                    <p style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                      {w.description}
+                    </p>
                     {w.obstacles && (
                       <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-error)' }}>
                         Kendala: {w.obstacles}
@@ -886,14 +911,19 @@ export default function TaskDetailPage() {
         <div className={pageStyles.stack}>
           <Card
             title="Lampiran Tugas"
+            subtitle={
+              canUploadEvidence
+                ? 'Bukti tugas secara keseluruhan (maks. 5 MB per berkas)'
+                : 'Bukti tugas secara keseluruhan · Hanya penanggung jawab tugas yang dapat mengunggah bukti'
+            }
             actions={
-              !isLockedForStaff && (
+              canUploadEvidence && (
                 <label
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 6,
-                    cursor: 'pointer',
+                    cursor: uploading ? 'not-allowed' : 'pointer',
                     fontSize: 'var(--font-size-xs)',
                     fontWeight: 600,
                     color: 'var(--color-primary)',
@@ -904,6 +934,7 @@ export default function TaskDetailPage() {
                   <input
                     type="file"
                     hidden
+                    accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.csv,.docx,.xlsx"
                     disabled={uploading}
                     onChange={handleUploadFile}
                   />
@@ -941,16 +972,29 @@ export default function TaskDetailPage() {
                         {Math.round((att.size_bytes || 0) / 1024)} KB
                       </span>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        taskService.downloadAttachment(task.id, att.id, att.original_name)
-                      }
-                      aria-label={`Unduh ${att.original_name}`}
-                    >
-                      <Download size={15} />
-                    </Button>
+                    <div className={pageStyles.rowGap}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={loadingPreviewId === att.id}
+                        onClick={() => handlePreviewAttachment(att)}
+                        aria-label={`Lihat ${att.original_name}`}
+                        title="Lihat bukti"
+                      >
+                        <Eye size={15} />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          taskService.downloadAttachment(task.id, att.id, att.original_name)
+                        }
+                        aria-label={`Unduh ${att.original_name}`}
+                        title="Unduh bukti"
+                      >
+                        <Download size={15} />
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1211,6 +1255,32 @@ export default function TaskDetailPage() {
             onChange={(e) => setResultSummary(e.target.value)}
           />
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(previewAttachment)}
+        onClose={handleClosePreview}
+        title={previewAttachment?.name || 'Pratinjau Bukti'}
+        size="lg"
+        footer={
+          <Button variant="secondary" onClick={handleClosePreview}>
+            Tutup
+          </Button>
+        }
+      >
+        {previewAttachment?.mimeType?.startsWith('image/') ? (
+          <img
+            src={previewAttachment.url}
+            alt={previewAttachment.name}
+            style={{ maxWidth: '100%', maxHeight: '70vh', margin: '0 auto', borderRadius: 8 }}
+          />
+        ) : previewAttachment?.mimeType === 'application/pdf' ? (
+          <iframe
+            src={previewAttachment.url}
+            title={previewAttachment.name}
+            style={{ width: '100%', height: '70vh', border: 'none', borderRadius: 8 }}
+          />
+        ) : null}
       </Modal>
 
       <ConfirmDialog

@@ -43,6 +43,7 @@ function TimerSessionProvider({ ownerId, children }) {
     saveTimer(null)
     return null
   })
+  const [viewMode, setViewMode] = useState('compact') // 'minimized' | 'compact' | 'fullscreen'
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const activeTimer =
@@ -84,6 +85,7 @@ function TimerSessionProvider({ ownerId, children }) {
     saveTimer(next)
     setNowMs(now)
     setTimer(next)
+    setViewMode('compact')
   }, [ownerId])
 
   const togglePause = useCallback(() => {
@@ -117,19 +119,30 @@ function TimerSessionProvider({ ownerId, children }) {
       : null
     saveTimer(null)
     setTimer(null)
+    setViewMode('compact')
     return snapshot
   }, [elapsedSeconds, activeTimer])
 
   const discardTimer = useCallback(() => {
     saveTimer(null)
     setTimer(null)
+    setViewMode('compact')
   }, [])
+
+  const minimizeTimer = useCallback(() => setViewMode('minimized'), [])
+  const expandTimer = useCallback(() => setViewMode('fullscreen'), [])
+  const restoreTimer = useCallback(() => setViewMode('compact'), [])
 
   return (
     <TimerContext.Provider
       value={{
         timer: activeTimer,
         elapsedSeconds,
+        viewMode,
+        setViewMode,
+        minimizeTimer,
+        expandTimer,
+        restoreTimer,
         startTimer,
         togglePause,
         stopTimer,
