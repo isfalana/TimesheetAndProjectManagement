@@ -8,13 +8,13 @@ import {
   Minus,
   Pause,
   Play,
-  Plus,
   Square,
   X,
 } from 'lucide-react'
 import { useTimer } from '@/app/providers/timerContext'
 import { TASK_STATUS } from '@/constants/statuses'
 import {
+  formatDurationWithSeconds,
   formatMinutes,
   formatTimerHMS,
   getTodayDateInput,
@@ -219,10 +219,10 @@ function FloatingTimerContent() {
           type="button"
           className={styles.minWinBtn}
           onClick={restoreTimer}
-          title="Perbesar popup (+)"
+          title="Perbesar popup"
           aria-label="Perbesar popup timer"
         >
-          <Plus size={13} />
+          <Maximize2 size={12} />
         </button>
         <button
           type="button"
@@ -299,7 +299,8 @@ function FloatingTimerContent() {
               <div>
                 <div className={styles.taskName}>{timer.taskTitle}</div>
                 <div className={styles.projectName}>
-                  {timer.projectName || 'Tugas Aktif'} · Estimasi tercatat: {formatMinutes(estimatedDurationMinutes)}
+                  {timer.projectName || 'Tugas Aktif'} · Estimasi tercatat:{' '}
+                  {formatDurationWithSeconds(elapsedSeconds)}
                 </div>
               </div>
               <div className={pageStyles.rowGap}>
@@ -490,7 +491,7 @@ function FloatingTimerContent() {
         <div className={styles.clockRow}>
           <span className={styles.clock}>{formatTimerHMS(elapsedSeconds)}</span>
           <span className={pageStyles.muted}>
-            ±{formatMinutes(estimatedDurationMinutes)}
+            ±{formatDurationWithSeconds(elapsedSeconds)}
           </span>
         </div>
 

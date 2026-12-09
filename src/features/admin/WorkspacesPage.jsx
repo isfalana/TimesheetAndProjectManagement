@@ -288,7 +288,7 @@ export default function WorkspacesPage() {
             <div className={styles.warningBanner}>
               <Info size={16} style={{ flexShrink: 0, marginTop: 1 }} />
               <span>
-                Ruang kerja ini masih memiliki <strong>{unitCount} unit</strong>. Menonaktifkan
+                Workspace ini masih memiliki <strong>{unitCount} unit</strong>. Menonaktifkan
                 workspace <strong>tidak</strong> otomatis menonaktifkan unit di dalamnya — unit
                 tetap aktif sampai Anda mengubahnya di Master Unit.
               </span>

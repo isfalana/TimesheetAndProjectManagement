@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   Check,
@@ -30,6 +30,7 @@ import {
   formatTimerHMS,
   getTodayDateInput,
 } from '@/lib/format'
+import { prioritySuggestionHint, suggestPriorityFromDates } from '@/lib/priority'
 import { computeSubtaskProgress } from '@/lib/taskProgress'
 import {
   validateWorklogDescription,
@@ -70,6 +71,7 @@ export default function TaskDetailPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { user, roleName } = useAuth()
+  const { reloadTree } = useOutletContext() || {}
   const { timer, elapsedSeconds, startTimer, setViewMode } = useTimer()
   const toast = useToast()
   const backTo = location.state?.from || '/tasks'
@@ -274,6 +276,14 @@ export default function TaskDetailPage() {
     }
   }
 
+  const handleEditDateChange = (field, value) => {
+    setEditForm((f) => {
+      const next = { ...f, [field]: value }
+      const suggested = suggestPriorityFromDates(next.start_date, next.deadline)
+      return suggested ? { ...next, priority: suggested } : next
+    })
+  }
+
   const handleSaveEdit = async (e) => {
     e.preventDefault()
     if (!editForm.title.trim()) {
@@ -475,6 +485,9 @@ export default function TaskDetailPage() {
     setDeleting(true)
     try {
       await taskService.remove(task.id)
+      // Segarkan pohon workspace & panel kanan agar tugas langsung hilang
+      // tanpa perlu reload halaman.
+      reloadTree?.()
       toast.success('Tugas berhasil dihapus')
       navigate('/tasks', { replace: true })
     } catch (err) {
@@ -551,7 +564,7 @@ export default function TaskDetailPage() {
         <div className={pageStyles.headerActions}>
           {task.status !== TASK_STATUS.APPROVED && (
             <Button size="sm" variant="secondary" onClick={handleStartTimer}>
-              <Clock size={15} /> {timer?.taskId === task.id ? 'Lihat Timer' : 'Mulai Hitung Waktu'}
+              <Clock size={15} /> {timer?.taskId === task.id ? 'Lihat Timer' : 'Mulai Timer'}
             </Button>
           )}
           {canEditTask && (
@@ -744,7 +757,7 @@ export default function TaskDetailPage() {
           {!isLockedForStaff && (
               <Card
               title="Catatan Kegiatan Harian pada Tugas ini"
-              subtitle="Pencatatan manual tanpa timer, atau gunakan tombol Mulai Hitung Waktu untuk stopwatch."
+              subtitle="Pencatatan manual tanpa timer, atau gunakan tombol Mulai Timer."
             >
               {timer?.taskId === task.id && (
                 <AlertBanner
@@ -1156,6 +1169,7 @@ export default function TaskDetailPage() {
           <Select
             label="Prioritas"
             value={editForm.priority}
+            hint={prioritySuggestionHint(editForm.start_date, editForm.deadline)}
             onChange={(e) => setEditForm((f) => ({ ...f, priority: e.target.value }))}
           >
             {Object.entries(PRIORITY_META).map(([value, meta]) => (
@@ -1180,9 +1194,7 @@ export default function TaskDetailPage() {
             label="Tanggal Mulai"
             type="date"
             value={editForm.start_date}
-            onChange={(e) =>
-              setEditForm((f) => ({ ...f, start_date: e.target.value }))
-            }
+            onChange={(e) => handleEditDateChange('start_date', e.target.value)}
           />
 
           <Input
@@ -1190,7 +1202,7 @@ export default function TaskDetailPage() {
             type="date"
             value={editForm.deadline}
             min={editForm.start_date || undefined}
-            onChange={(e) => setEditForm((f) => ({ ...f, deadline: e.target.value }))}
+            onChange={(e) => handleEditDateChange('deadline', e.target.value)}
             hint="Tidak boleh lebih awal dari tanggal mulai"
           />
 

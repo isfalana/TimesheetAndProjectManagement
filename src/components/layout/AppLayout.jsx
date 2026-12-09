@@ -287,15 +287,17 @@ export default function AppLayout() {
             <span>Proyek</span>
           </NavLink>
 
-          <NavLink
-            to="/teams"
-            className={({ isActive }) =>
-              [styles.railItem, isActive ? styles.railItemActive : ''].filter(Boolean).join(' ')
-            }
-          >
-            <Users size={18} />
-            <span>Tim</span>
-          </NavLink>
+          {roleName !== ROLES.STAFF && (
+            <NavLink
+              to="/teams"
+              className={({ isActive }) =>
+                [styles.railItem, isActive ? styles.railItemActive : ''].filter(Boolean).join(' ')
+              }
+            >
+              <Users size={18} />
+              <span>Tim</span>
+            </NavLink>
+          )}
 
           <NavLink
             to="/reports"

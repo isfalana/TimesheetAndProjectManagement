@@ -517,7 +517,7 @@ export default function TimesheetWorkspacePage() {
                                         ]
                                           .filter(Boolean)
                                           .join(' ')}
-                                        title={`Lihat catatan waktu ${task.title} (${formatDate(d.iso)})`}
+                                        title={`Lihat worklog ${task.title} (${formatDate(d.iso)})`}
                                       >
                                         {mins > 0 ? formatMinutes(mins) : '—'}
                                       </button>
@@ -567,7 +567,7 @@ export default function TimesheetWorkspacePage() {
         /* ================= LIST VIEW ================= */
         worklogs.length === 0 ? (
           <EmptyState
-            title="Belum ada catatan waktu minggu ini"
+            title="Belum ada worklog minggu ini"
             description="Buka detail tugas di menu Tugas untuk menjalankan timer atau mencatat kegiatan harian."
           />
         ) : (
@@ -622,7 +622,7 @@ export default function TimesheetWorkspacePage() {
               <span className={styles.kpiValue}>
                 {formatMinutes(dailyTotals.weekGrandTotal)}
               </span>
-              <span className={pageStyles.muted}>{worklogs.length} catatan waktu</span>
+              <span className={pageStyles.muted}>{worklogs.length} worklog</span>
             </div>
             <div className={styles.kpiCard}>
               <span className={pageStyles.muted}>Total tugas</span>
@@ -705,14 +705,14 @@ export default function TimesheetWorkspacePage() {
         </div>
       )}
 
-      {/* Modal Detail Catatan Waktu (Read-Only) */}
+      {/* Modal Detail Worklog (Read-Only) */}
       <Modal
         open={Boolean(selectedCell)}
         onClose={() => setSelectedCell(null)}
         title={
           selectedCell
-            ? `Catatan Waktu · ${formatDate(selectedCell.dateIso)}`
-            : 'Detail Catatan Waktu'
+            ? `Worklog · ${formatDate(selectedCell.dateIso)}`
+            : 'Detail Worklog'
         }
         size="md"
         footer={
@@ -757,7 +757,7 @@ export default function TimesheetWorkspacePage() {
 
         {cellEntries.length === 0 ? (
           <EmptyState
-            title="Belum ada catatan waktu pada tanggal ini"
+            title="Belum ada worklog pada tanggal ini"
             description="Catatan kegiatan harian dapat ditambahkan langsung dari halaman Detail Tugas."
           />
         ) : (
