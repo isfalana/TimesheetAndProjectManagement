@@ -16,6 +16,19 @@ export function formatTimerHMS(totalSeconds) {
   return `${h}:${m}:${s}`
 }
 
+/** Format durasi ringkas dengan detik, mis. 2m 05s atau 1h 03m 09s. */
+export function formatDurationWithSeconds(totalSeconds) {
+  const secs = Math.max(0, Math.floor(Number(totalSeconds) || 0))
+  const h = Math.floor(secs / 3600)
+  const m = Math.floor((secs % 3600) / 60)
+  const s = secs % 60
+  if (h > 0) {
+    return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`
+  }
+  if (m > 0) return `${m}m ${String(s).padStart(2, '0')}s`
+  return `${s}s`
+}
+
 export function formatDate(dateStr) {
   if (!dateStr) return '-'
   const normalized = String(dateStr).slice(0, 10)

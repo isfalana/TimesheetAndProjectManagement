@@ -47,12 +47,12 @@ export default function App() {
                   <Route path="/tasks/:id" element={<TaskDetailPage />} />
                   <Route path="/templates" element={<TemplatesPage />} />
                   <Route path="/reports" element={<ReportsPage />} />
-                  <Route path="/teams" element={<TeamsPage />} />
                   <Route path="/profile" element={<ProfilePage />} />
 
                   <Route element={<RoleRoute allowedRoles={[ROLES.ADMIN, ROLES.KEPALA_UNIT]} />}>
                     <Route path="/approvals" element={<ApprovalsPage />} />
                     <Route path="/users" element={<UsersPage />} />
+                    <Route path="/teams" element={<TeamsPage />} />
                   </Route>
 
                   <Route element={<RoleRoute allowedRoles={[ROLES.ADMIN]} />}>

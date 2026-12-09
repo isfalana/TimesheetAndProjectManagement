@@ -12,13 +12,19 @@ import { authService } from '@/services/api'
 import { AuthContext } from './authContext'
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => getStoredUser())
-  const [initializing, setInitializing] = useState(() => Boolean(getAccessToken()))
+  // Tanpa token akses, jangan pernah memakai data user lama dari localStorage.
+  const hasToken = Boolean(getAccessToken())
+  const [user, setUser] = useState(() => (hasToken ? getStoredUser() : null))
+  const [initializing, setInitializing] = useState(hasToken)
+  // Sesi baru dianggap sah setelah /auth/me berhasil. Jangan pernah membuka
+  // halaman terproteksi hanya karena ada data user/token lama di localStorage.
+  const [sessionVerified, setSessionVerified] = useState(false)
 
   const forceClearSession = useCallback(() => {
     clearAuthStorage()
     localStorage.removeItem('timesheet_active_timer')
     setUser(null)
+    setSessionVerified(false)
   }, [])
 
   useEffect(() => {
@@ -29,6 +35,7 @@ export function AuthProvider({ children }) {
     const token = getAccessToken()
     if (!token) {
       setUser(null)
+      setSessionVerified(false)
       setInitializing(false)
       return null
     }
@@ -36,10 +43,12 @@ export function AuthProvider({ children }) {
       const me = await authService.getMe()
       setUser(me)
       setStoredUser(me)
+      setSessionVerified(true)
       return me
     } catch {
       clearAuthStorage()
       setUser(null)
+      setSessionVerified(false)
       return null
     } finally {
       setInitializing(false)
@@ -47,19 +56,30 @@ export function AuthProvider({ children }) {
   }, [])
 
   useEffect(() => {
-    if (!getAccessToken()) return undefined
     let active = true
+
+    // Tanpa token akses, tidak ada sesi yang boleh dianggap valid.
+    if (!getAccessToken()) {
+      // Bersihkan sisa data sesi lama; state awal sudah diset null di atas.
+      clearAuthStorage()
+      return () => {
+        active = false
+      }
+    }
+
     authService
       .getMe()
       .then((me) => {
         if (!active) return
         setUser(me)
         setStoredUser(me)
+        setSessionVerified(true)
       })
       .catch(() => {
         if (!active) return
         clearAuthStorage()
         setUser(null)
+        setSessionVerified(false)
       })
       .finally(() => {
         if (active) setInitializing(false)
@@ -77,6 +97,7 @@ export function AuthProvider({ children }) {
     })
     setStoredUser(result.user)
     setUser(result.user)
+    setSessionVerified(true)
     return result.user
   }, [])
 
@@ -90,6 +111,7 @@ export function AuthProvider({ children }) {
       clearAuthStorage()
       localStorage.removeItem('timesheet_active_timer')
       setUser(null)
+      setSessionVerified(false)
     }
   }, [])
 
@@ -105,7 +127,7 @@ export function AuthProvider({ children }) {
       value={{
         user,
         roleName,
-        isAuthenticated: Boolean(user && getAccessToken()),
+        isAuthenticated: Boolean(sessionVerified && user && getAccessToken()),
         initializing,
         login,
         logout,

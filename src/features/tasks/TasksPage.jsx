@@ -12,6 +12,7 @@ import {
   WORK_MODE_LABELS,
 } from '@/constants/statuses'
 import { formatDate, formatMinutes } from '@/lib/format'
+import { prioritySuggestionHint, suggestPriorityFromDates } from '@/lib/priority'
 import { projectService, taskService, unitService, userService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
 import {
@@ -224,6 +225,14 @@ export default function TasksPage() {
   const scopedProjects = filters.unit_id
     ? projects.filter((p) => p.unit_id === filters.unit_id)
     : projects
+
+  const handleFormDateChange = (field, value) => {
+    setForm((f) => {
+      const next = { ...f, [field]: value }
+      const suggested = suggestPriorityFromDates(next.start_date, next.deadline)
+      return suggested ? { ...next, priority: suggested } : next
+    })
+  }
 
   return (
     <div className={pageStyles.page}>
@@ -507,6 +516,7 @@ export default function TasksPage() {
           <Select
             label="Prioritas"
             value={form.priority}
+            hint={prioritySuggestionHint(form.start_date, form.deadline)}
             onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
           >
             {Object.entries(PRIORITY_META).map(([k, v]) => (
@@ -537,14 +547,15 @@ export default function TasksPage() {
             label="Tanggal Mulai"
             type="date"
             value={form.start_date}
-            onChange={(e) => setForm((f) => ({ ...f, start_date: e.target.value }))}
+            onChange={(e) => handleFormDateChange('start_date', e.target.value)}
           />
 
           <Input
             label="Deadline"
             type="date"
+            min={form.start_date || undefined}
             value={form.deadline}
-            onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))}
+            onChange={(e) => handleFormDateChange('deadline', e.target.value)}
           />
 
           <div className={pageStyles.fullSpan}>

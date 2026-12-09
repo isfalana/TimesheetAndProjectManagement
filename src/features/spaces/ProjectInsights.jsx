@@ -264,7 +264,7 @@ export default function ProjectInsights({ tasks }) {
           </div>
 
           {timeRows.max === 0 ? (
-            <p className={styles.emptyText}>Belum ada catatan waktu pada proyek ini.</p>
+            <p className={styles.emptyText}>Belum ada worklog pada proyek ini.</p>
           ) : (
             <div className={styles.timeList}>
               {timeRows.items.map((row) => (

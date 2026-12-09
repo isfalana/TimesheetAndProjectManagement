@@ -23,6 +23,7 @@ import {
   WORK_MODE_LABELS,
 } from '@/constants/statuses'
 import { formatMinutes, formatShortDate } from '@/lib/format'
+import { prioritySuggestionHint, suggestPriorityFromDates } from '@/lib/priority'
 import { projectService, taskService, unitService, userService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
 import {
@@ -290,6 +291,14 @@ export default function SpacesPage() {
     const targetUnit = selectedTaskProject?.unit_id || activeUnitId
     return !targetUnit || m.id_unit === targetUnit
   })
+
+  const handleTaskDateChange = (field, value) => {
+    setTaskForm((f) => {
+      const next = { ...f, [field]: value }
+      const suggested = suggestPriorityFromDates(next.start_date, next.deadline)
+      return suggested ? { ...next, priority: suggested } : next
+    })
+  }
 
   const handleCreateTask = async (e) => {
     e.preventDefault()
@@ -933,6 +942,7 @@ export default function SpacesPage() {
           <Select
             label="Prioritas"
             value={taskForm.priority}
+            hint={prioritySuggestionHint(taskForm.start_date, taskForm.deadline)}
             onChange={(e) => setTaskForm((f) => ({ ...f, priority: e.target.value }))}
           >
             {Object.entries(PRIORITY_META).map(([k, v]) => (
@@ -945,14 +955,15 @@ export default function SpacesPage() {
             label="Tanggal Mulai"
             type="date"
             value={taskForm.start_date}
-            onChange={(e) => setTaskForm((f) => ({ ...f, start_date: e.target.value }))}
+            onChange={(e) => handleTaskDateChange('start_date', e.target.value)}
           />
           {!isRoutineProject && (
             <Input
               label="Deadline"
               type="date"
+              min={taskForm.start_date || undefined}
               value={taskForm.deadline}
-              onChange={(e) => setTaskForm((f) => ({ ...f, deadline: e.target.value }))}
+              onChange={(e) => handleTaskDateChange('deadline', e.target.value)}
             />
           )}
           <div className={pageStyles.fullSpan}>
