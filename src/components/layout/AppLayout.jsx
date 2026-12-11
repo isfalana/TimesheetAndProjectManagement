@@ -33,6 +33,14 @@ import {
 import { useAuth } from '@/app/providers/authContext'
 import { useTimer } from '@/app/providers/timerContext'
 import { ROLE_LABELS, ROLES } from '@/constants/roles'
+import { TASK_STATUS } from '@/constants/statuses'
+import {
+  buildAssignmentNotifications,
+  buildSubmittedNotifications,
+  buildWorklogReviewNotifications,
+  loadReadDerivedIds,
+  saveReadDerivedIds,
+} from '@/lib/derivedNotifications'
 import { formatDateTime, formatShortDate, formatTimerHMS } from '@/lib/format'
 import {
   dashboardService,
@@ -40,6 +48,7 @@ import {
   projectService,
   taskService,
   unitService,
+  worklogService,
 } from '@/services/api'
 import { Avatar, ConfirmDialog } from '@/components/ui'
 import FloatingTimerWidget from './FloatingTimerWidget'
@@ -87,6 +96,11 @@ export default function AppLayout() {
   const [summary, setSummary] = useState(null)
   const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
+  const [submittedTasks, setSubmittedTasks] = useState([])
+  const [worklogs, setWorklogs] = useState([])
+  const [readDerivedIds, setReadDerivedIds] = useState(() =>
+    loadReadDerivedIds(user?.id_nik),
+  )
 
   const loadWorkspaceTree = useCallback(async () => {
     try {
@@ -116,15 +130,38 @@ export default function AppLayout() {
   }, [user?.id_unit])
 
   const loadNotifications = useCallback(async () => {
-    try {
-      const res = await notificationService.list({ limit: 30 })
-      const items = res.items || []
+    // Task & worklog ikut dimuat agar notifikasi turunan (penugasan,
+    // pengajuan review, hasil review worklog) tetap muncul walau backend
+    // belum mengirim notifikasinya.
+    const isHead = roleName === ROLES.KEPALA_UNIT
+    const isStaff = roleName === ROLES.STAFF
+    const [notifResult, taskResult, submittedResult, worklogResult] =
+      await Promise.allSettled([
+        notificationService.list({ limit: 30 }),
+        taskService.list({ limit: 100 }),
+        isHead
+          ? taskService.list({ limit: 100, status: TASK_STATUS.SUBMITTED })
+          : Promise.resolve(null),
+        isStaff ? worklogService.list({ limit: 100 }) : Promise.resolve(null),
+      ])
+
+    if (notifResult.status === 'fulfilled') {
+      const items = notifResult.value.items || []
       setNotifications(items)
-      setUnreadCount(res.meta?.unread_count ?? items.filter((n) => !n.is_read).length)
-    } catch {
-      // Abaikan
+      setUnreadCount(
+        notifResult.value.meta?.unread_count ?? items.filter((n) => !n.is_read).length,
+      )
     }
-  }, [])
+    if (taskResult.status === 'fulfilled') {
+      setTasks(taskResult.value.items || [])
+    }
+    if (submittedResult.status === 'fulfilled' && submittedResult.value) {
+      setSubmittedTasks(submittedResult.value.items || [])
+    }
+    if (worklogResult.status === 'fulfilled' && worklogResult.value) {
+      setWorklogs(worklogResult.value.items || [])
+    }
+  }, [roleName])
 
   useEffect(() => {
     const t1 = setTimeout(loadWorkspaceTree, 0)
@@ -207,9 +244,96 @@ export default function AppLayout() {
     [tasks],
   )
 
+  // Notifikasi turunan: penugasan, pengajuan review, dan hasil review worklog.
+  // Diperlukan karena backend belum mengirim notifikasi untuk kejadian ini.
+  const assignmentNotifications = useMemo(
+    () =>
+      buildAssignmentNotifications(tasks, {
+        userId: user?.id_nik,
+        readIds: readDerivedIds,
+      }),
+    [tasks, user?.id_nik, readDerivedIds],
+  )
+
+  const submittedNotifications = useMemo(
+    () =>
+      buildSubmittedNotifications(submittedTasks, {
+        userId: user?.id_nik,
+        userUnitId: user?.id_unit || user?.unit?.id_unit || null,
+        isKepalaUnit: roleName === ROLES.KEPALA_UNIT,
+        units,
+        readIds: readDerivedIds,
+      }),
+    [
+      submittedTasks,
+      user?.id_nik,
+      user?.id_unit,
+      user?.unit?.id_unit,
+      roleName,
+      units,
+      readDerivedIds,
+    ],
+  )
+
+  const worklogReviewNotifications = useMemo(
+    () =>
+      buildWorklogReviewNotifications(worklogs, {
+        userId: user?.id_nik,
+        readIds: readDerivedIds,
+      }),
+    [worklogs, user?.id_nik, readDerivedIds],
+  )
+
+  const derivedNotifications = useMemo(
+    () => [
+      ...assignmentNotifications,
+      ...submittedNotifications,
+      ...worklogReviewNotifications,
+    ],
+    [assignmentNotifications, submittedNotifications, worklogReviewNotifications],
+  )
+
+  const displayNotifications = useMemo(() => {
+    // Sembunyikan notifikasi turunan bila backend sudah mengirim notifikasi
+    // dengan tipe & task yang sama pada waktu yang sama atau lebih baru.
+    const isCoveredByBackend = (derived) =>
+      notifications.some(
+        (real) =>
+          real.id_task &&
+          real.id_task === derived.id_task &&
+          real.type === derived.type &&
+          new Date(real.created_at).getTime() >= new Date(derived.created_at).getTime(),
+      )
+    const derived = derivedNotifications.filter((n) => !isCoveredByBackend(n))
+    return [...derived, ...notifications]
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      .slice(0, 30)
+  }, [notifications, derivedNotifications])
+
+  const displayUnreadCount = useMemo(() => {
+    const derivedUnread = displayNotifications.filter(
+      (n) => n.__derived && !n.is_read,
+    ).length
+    return unreadCount + derivedUnread
+  }, [displayNotifications, unreadCount])
+
+  const markDerivedNotificationsRead = () => {
+    const keys = derivedNotifications.map((n) => n.__derivedKey).filter(Boolean)
+    if (keys.length === 0) return
+    const next = Array.from(new Set([...readDerivedIds, ...keys]))
+    setReadDerivedIds(next)
+    saveReadDerivedIds(user?.id_nik, next)
+  }
+
   const handleNotificationClick = async (notif) => {
     try {
-      if (!notif.is_read) {
+      if (notif.__derived) {
+        if (!notif.is_read && notif.__derivedKey) {
+          const next = Array.from(new Set([...readDerivedIds, notif.__derivedKey]))
+          setReadDerivedIds(next)
+          saveReadDerivedIds(user?.id_nik, next)
+        }
+      } else if (!notif.is_read) {
         await notificationService.markRead(notif.id_notification)
         loadNotifications()
       }
@@ -664,9 +788,9 @@ export default function AppLayout() {
                 aria-label="Notifikasi"
               >
                 <Bell size={17} />
-                {unreadCount > 0 && (
+                {displayUnreadCount > 0 && (
                   <span className={styles.notifBadge}>
-                    {unreadCount > 9 ? '9+' : unreadCount}
+                    {displayUnreadCount > 9 ? '9+' : displayUnreadCount}
                   </span>
                 )}
               </button>
@@ -685,10 +809,11 @@ export default function AppLayout() {
                     }}
                   >
                     <span>Notifikasi</span>
-                    {unreadCount > 0 && (
+                    {displayUnreadCount > 0 && (
                       <button
                         type="button"
                         onClick={async () => {
+                          markDerivedNotificationsRead()
                           await notificationService.markAllRead()
                           loadNotifications()
                         }}
@@ -699,7 +824,7 @@ export default function AppLayout() {
                     )}
                   </div>
                   <div style={{ maxHeight: 300, overflowY: 'auto' }}>
-                    {notifications.length === 0 ? (
+                    {displayNotifications.length === 0 ? (
                       <div
                         style={{
                           padding: 20,
@@ -711,7 +836,7 @@ export default function AppLayout() {
                         Belum ada notifikasi.
                       </div>
                     ) : (
-                      notifications.map((n) => (
+                      displayNotifications.map((n) => (
                         <button
                           key={n.id_notification}
                           type="button"
