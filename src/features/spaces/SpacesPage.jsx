@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import {
+  ArrowLeft,
   CheckCircle2,
   Folder,
   Kanban,
@@ -352,6 +353,22 @@ export default function SpacesPage() {
 
   return (
     <div className={tsStyles.page}>
+      {currentProject && (
+        <Link
+          to="/projects"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 'var(--font-size-sm)',
+            marginBottom: 8,
+            width: 'fit-content',
+          }}
+        >
+          <ArrowLeft size={15} /> Kembali ke Proyek
+        </Link>
+      )}
+
       {/* Breadcrumb matching Pages 3, 4, 7 */}
       <div className={tsStyles.breadcrumb}>
         <Link to="/spaces">Unit</Link>
