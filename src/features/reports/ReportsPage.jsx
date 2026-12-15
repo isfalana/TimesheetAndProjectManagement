@@ -292,7 +292,7 @@ export default function ReportsPage() {
       key: 'deadline',
       header: 'Deadline',
       render: (r) => (
-        <span style={r.is_overdue ? { color: 'var(--color-error)', fontWeight: 600 } : undefined}>
+        <span style={r.is_overdue ? { color: 'var(--color-error)', fontWeight: 'var(--font-weight-semibold)' } : undefined}>
           {formatDate(r.deadline)}
         </span>
       ),
@@ -346,7 +346,7 @@ export default function ReportsPage() {
 Rekapitulasi tugas, realisasi jam kerja, dan kedisiplinan pengisian harian.
           </p>
         </div>
-        <div className={pageStyles.rowGap} style={{ alignItems: 'flex-end' }}>
+        <div className={pageStyles.headerActions} style={{ alignItems: 'flex-end' }}>
           <Select
             label="Format Ekspor"
             value={exportFormat}

@@ -71,7 +71,7 @@
 }
 
 .chipRemove:hover {
-  background-color: rgba(108, 63, 153, 0.16);
+  background-color: var(--color-primary-selected);
 }
 
 .box {
@@ -101,12 +101,12 @@
   padding: 0 10px 0 32px;
   border: none;
   font-size: var(--font-size-sm);
-  background-color: #fafafa;
+  background-color: var(--color-background);
 }
 
 .searchInput:focus {
   outline: none;
-  background-color: #ffffff;
+  background-color: var(--color-surface);
 }
 
 .list {

@@ -31,8 +31,8 @@ export function Avatar({ name, size = 28, title }) {
         alignItems: 'center',
         justifyContent: 'center',
         fontSize: Math.max(10, Math.round(size * 0.38)),
-        fontWeight: 700,
-        border: '2px solid #ffffff',
+        fontWeight: 'var(--font-weight-bold)',
+        border: '2px solid var(--color-surface)',
         flexShrink: 0,
         letterSpacing: '0.02em',
       }}
@@ -44,7 +44,7 @@ export function Avatar({ name, size = 28, title }) {
 
 export function AvatarStack({ names = [], max = 3, size = 26 }) {
   const unique = [...new Set(names.filter(Boolean))]
-  if (unique.length === 0) return <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>—</span>
+  if (unique.length === 0) return <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-xs)' }}>—</span>
   const shown = unique.slice(0, max)
   const extra = unique.length - shown.length
 
@@ -64,12 +64,12 @@ export function AvatarStack({ names = [], max = 3, size = 26 }) {
             borderRadius: '999px',
             backgroundColor: 'var(--color-neutral-light)',
             color: 'var(--color-text-secondary)',
-            fontSize: 10,
-            fontWeight: 600,
+            fontSize: 'var(--font-size-3xs)',
+            fontWeight: 'var(--font-weight-semibold)',
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            border: '2px solid #ffffff',
+            border: '2px solid var(--color-surface)',
           }}
         >
           +{extra}

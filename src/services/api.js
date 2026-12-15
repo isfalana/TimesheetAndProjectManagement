@@ -46,6 +46,15 @@ export const projectService = {
     const res = await http.get(`/projects/${id}`)
     return res.data.data
   },
+  async nextCode(unitId) {
+    const params = unitId ? { unit_id: unitId } : {}
+    const res = await http.get('/projects/next-code', { params })
+    const data = res.data.data
+    if (typeof data === 'string') return { code: data }
+    return {
+      code: data?.code || data?.next_code || data?.nextCode || '',
+    }
+  },
   async create(payload) {
     const res = await http.post('/projects', payload)
     return res.data.data

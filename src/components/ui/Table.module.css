@@ -36,7 +36,7 @@
 }
 
 .table tbody tr:hover {
-  background-color: rgba(108, 63, 153, 0.03);
+  background-color: var(--color-primary-wash);
 }
 
 .pagination {

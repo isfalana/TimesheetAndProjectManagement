@@ -81,9 +81,10 @@ export default function SpacesPage() {
     code: '',
     project_type: WORK_MODE.PROJECT,
     start_date: '',
-    deadline: '',
+    end_date: '',
+    target_completion_percent: 100,
+    current_progress_percent: 0,
     status: PROJECT_STATUS.ACTIVE,
-    target: '',
   })
   const [savingProj, setSavingProj] = useState(false)
   // Langkah 2 (khusus project 🔁 Rutin): pilih template aktivitas
@@ -232,15 +233,26 @@ export default function SpacesPage() {
       code: '',
       project_type: WORK_MODE.PROJECT,
       start_date: '',
-      deadline: '',
+      end_date: '',
+      target_completion_percent: 100,
+      current_progress_percent: 0,
       status: PROJECT_STATUS.ACTIVE,
-      target: '',
     })
     setProjModalOpen(true)
   }
 
   const handleCreateProject = async (e) => {
     e.preventDefault()
+    const targetPercent = Number(projForm.target_completion_percent)
+    const progressPercent = Number(projForm.current_progress_percent)
+    if (!Number.isInteger(targetPercent) || targetPercent < 0 || targetPercent > 100) {
+      toast.error('Target penyelesaian harus bilangan bulat 0–100')
+      return
+    }
+    if (!Number.isInteger(progressPercent) || progressPercent < 0 || progressPercent > 100) {
+      toast.error('Progres saat ini harus bilangan bulat 0–100')
+      return
+    }
     setSavingProj(true)
     try {
       const created = await projectService.create({
@@ -249,9 +261,11 @@ export default function SpacesPage() {
         code: projForm.code.trim() || null,
         project_type: projForm.project_type,
         start_date: projForm.start_date || null,
-        deadline: projForm.project_type === WORK_MODE.ROUTINE ? null : projForm.deadline || null,
+        // Project Rutin boleh tanpa tanggal selesai.
+        end_date: projForm.end_date || null,
+        target_completion_percent: targetPercent,
+        current_progress_percent: progressPercent,
         status: projForm.status,
-        target: projForm.project_type === WORK_MODE.ROUTINE ? null : projForm.target.trim() || null,
       })
       toast.success('Proyek berhasil ditambahkan')
       setProjModalOpen(false)
@@ -352,10 +366,10 @@ export default function SpacesPage() {
   }
 
   return (
-    <div className={tsStyles.page}>
+    <div className={pageStyles.page}>
       {currentProject && (
         <Link
-          to="/projects"
+          to={activeUnitId ? `/spaces/${activeUnitId}` : '/spaces'}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -365,7 +379,7 @@ export default function SpacesPage() {
             width: 'fit-content',
           }}
         >
-          <ArrowLeft size={15} /> Kembali ke Proyek
+          <ArrowLeft size={15} /> Kembali ke Unit
         </Link>
       )}
 
@@ -387,14 +401,14 @@ export default function SpacesPage() {
       </div>
 
       {/* Space / Project Title Row */}
-      <div className={tsStyles.titleRow}>
+      <div className={pageStyles.pageHeader}>
         <div className={tsStyles.titleLeft}>
           <div className={tsStyles.titleIcon}>
             <Folder size={19} />
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <h1 className={tsStyles.title}>
+              <h1 className={pageStyles.pageTitle}>
                 {currentProject?.name || currentUnit?.nama_unit || 'Workspace'}
               </h1>
               {currentProject && (
@@ -404,15 +418,15 @@ export default function SpacesPage() {
                 </Badge>
               )}
             </div>
-            <span className={pageStyles.muted}>
+            <p className={pageStyles.pageSubtitle}>
               {currentProject
                 ? isRoutineProject
                   ? currentProject.start_date
                     ? `Kegiatan Rutin · mulai ${formatShortDate(String(currentProject.start_date))}`
                     : 'Kegiatan Rutin · berjalan terus-menerus'
-                  : `${WORK_MODE_LABELS[normalizePattern(currentProject.project_type)] || currentProject.project_type} · ${currentProject.target || 'Kelompok pekerjaan unit'}`
+                  : `${WORK_MODE_LABELS[normalizePattern(currentProject.project_type)] || currentProject.project_type} · Progres ${currentProject.current_progress_percent ?? 0}% / target ${currentProject.target_completion_percent ?? 100}%`
                 : 'Ringkasan proyek dan tugas dalam unit kerja'}
-            </span>
+            </p>
           </div>
         </div>
 
@@ -469,8 +483,8 @@ export default function SpacesPage() {
                 padding: '0 10px 0 30px',
                 borderRadius: 8,
                 border: '1px solid var(--color-divider)',
-                fontSize: 12,
-                backgroundColor: '#fff',
+                fontSize: 'var(--font-size-xs)',
+                backgroundColor: 'var(--color-surface)',
               }}
             />
           </div>
@@ -549,7 +563,7 @@ export default function SpacesPage() {
                           <Link
                             to={`/tasks/${t.id}`}
                             state={taskDetailState}
-                            style={{ fontWeight: 600, color: 'var(--color-text)' }}
+                            style={{ fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-text)' }}
                           >
                             {t.title}
                           </Link>
@@ -562,7 +576,7 @@ export default function SpacesPage() {
                                 style={{ width: `${t.progress_percent}%` }}
                               />
                             </div>
-                            <span style={{ fontSize: 12, fontWeight: 600, minWidth: 34 }}>
+                            <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-semibold)', minWidth: 34 }}>
                               {t.progress_percent}%
                             </span>
                           </div>
@@ -608,7 +622,7 @@ export default function SpacesPage() {
                         <td>
                           <Link
                             to={`/projects/${p.id}`}
-                            style={{ fontWeight: 600, color: 'var(--color-text)' }}
+                            style={{ fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-text)' }}
                           >
                             {p.name}
                           </Link>
@@ -626,14 +640,14 @@ export default function SpacesPage() {
                                   style={{ width: `${info.progress}%` }}
                                 />
                               </div>
-                              <span style={{ fontSize: 12, fontWeight: 600, minWidth: 34 }}>
+                              <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-semibold)', minWidth: 34 }}>
                                 {info.progress}%
                               </span>
                             </div>
                           )}
                         </td>
                         <td>{p.start_date ? formatShortDate(p.start_date) : '—'}</td>
-                        <td>{routine ? '—' : p.deadline ? formatShortDate(p.deadline) : '—'}</td>
+                        <td>{routine ? '-' : p.end_date ? formatShortDate(p.end_date) : '-'}</td>
                         <td>
                           <StatusBadge status={p.status} type="project" />
                         </td>
@@ -676,7 +690,7 @@ export default function SpacesPage() {
               return (
                 <div key={p.id}>
                   <div className={pageStyles.rowBetween}>
-                    <Link to={`/projects/${p.id}`} style={{ fontWeight: 700, fontSize: 14 }}>
+                    <Link to={`/projects/${p.id}`} style={{ fontWeight: 'var(--font-weight-bold)', fontSize: 'var(--font-size-md)' }}>
                       {currentUnit?.nama_unit || p.unit?.nama_unit} / {p.name}
                     </Link>
                     <StatusBadge status={p.status} type="project" />
@@ -692,7 +706,7 @@ export default function SpacesPage() {
                           <Link
                             to={`/tasks/${t.id}`}
                             state={taskDetailState}
-                            style={{ fontSize: 13, color: 'var(--color-text)', fontWeight: 500 }}
+                            style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text)', fontWeight: 'var(--font-weight-medium)' }}
                           >
                             {t.title}
                           </Link>
@@ -756,7 +770,7 @@ export default function SpacesPage() {
                     <Link
                       to={`/tasks/${t.id}`}
                       state={taskDetailState}
-                      style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}
+                      style={{ fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-text)' }}
                     >
                       {t.title}
                     </Link>
@@ -807,7 +821,7 @@ export default function SpacesPage() {
                 display: 'block',
                 marginBottom: 8,
                 fontSize: 'var(--font-size-xs)',
-                fontWeight: 600,
+                fontWeight: 'var(--font-weight-semibold)',
                 color: 'var(--color-text-secondary)',
               }}
             >
@@ -841,6 +855,7 @@ export default function SpacesPage() {
           />
           <Input
             label="Kode"
+            placeholder="Contoh: PRJ-IT-01"
             value={projForm.code}
             onChange={(e) => setProjForm((f) => ({ ...f, code: e.target.value }))}
           />
@@ -854,31 +869,39 @@ export default function SpacesPage() {
             value={projForm.start_date}
             onChange={(e) => setProjForm((f) => ({ ...f, start_date: e.target.value }))}
           />
-          {isRoutinePattern(projForm.project_type) ? (
-            <div>
-              <span
-                style={{
-                  display: 'block',
-                  marginBottom: 6,
-                  fontSize: 'var(--font-size-xs)',
-                  fontWeight: 600,
-                  color: 'var(--color-text-secondary)',
-                }}
-              >
-                Deadline
-              </span>
-              <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
-                🔁 Tanpa deadline — kegiatan rutin berjalan terus-menerus.
-              </p>
-            </div>
-          ) : (
-            <Input
-              label="Deadline"
-              type="date"
-              value={projForm.deadline}
-              onChange={(e) => setProjForm((f) => ({ ...f, deadline: e.target.value }))}
-            />
-          )}
+          <Input
+            label={
+              isRoutinePattern(projForm.project_type)
+                ? 'Tanggal Selesai (opsional)'
+                : 'Tanggal Selesai'
+            }
+            type="date"
+            value={projForm.end_date}
+            onChange={(e) => setProjForm((f) => ({ ...f, end_date: e.target.value }))}
+          />
+          <Input
+            label="Target Penyelesaian (%)"
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            value={projForm.target_completion_percent}
+            onChange={(e) =>
+              setProjForm((f) => ({ ...f, target_completion_percent: e.target.value }))
+            }
+            required
+          />
+          <Input
+            label="Progres Saat Ini (%)"
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            value={projForm.current_progress_percent}
+            onChange={(e) =>
+              setProjForm((f) => ({ ...f, current_progress_percent: e.target.value }))
+            }
+          />
           <Select
             label="Status"
             value={projForm.status}
@@ -890,15 +913,6 @@ export default function SpacesPage() {
               </option>
             ))}
           </Select>
-          {!isRoutinePattern(projForm.project_type) && (
-            <div className={pageStyles.fullSpan}>
-              <Textarea
-                label="Target"
-                value={projForm.target}
-                onChange={(e) => setProjForm((f) => ({ ...f, target: e.target.value }))}
-              />
-            </div>
-          )}
         </form>
       </Modal>
 

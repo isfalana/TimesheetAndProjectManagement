@@ -72,12 +72,12 @@
 }
 
 .neutral {
-  background-color: #6b7280;
+  background-color: var(--color-neutral);
   color: var(--color-text-inverse);
 }
 
 .neutral:hover:not(:disabled) {
-  background-color: #4b5563;
+  background-color: var(--color-neutral-hover);
 }
 
 .danger {
@@ -86,7 +86,7 @@
 }
 
 .danger:hover:not(:disabled) {
-  background-color: #b91c1c;
+  background-color: var(--color-error-hover);
 }
 
 .fullWidth {

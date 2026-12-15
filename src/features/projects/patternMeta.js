@@ -8,7 +8,7 @@ export const PATTERN_META = {
   [WORK_MODE.PROJECT]: {
     name: 'PROYEK',
     shortLabel: 'Proyek',
-    description: 'Ada target & deadline, dikerjakan sampai selesai',
+    description: 'Ada target & tanggal selesai, dikerjakan sampai selesai',
     example: 'Contoh: bikin aplikasi, pengadaan, renovasi',
   },
   [WORK_MODE.ROUTINE]: {
@@ -19,7 +19,7 @@ export const PATTERN_META = {
   },
 }
 
-/** Nilai lama ('PROJECT_BASED', 'STANDARD', dst) dinormalkan ke enum yang valid. */
+/** Menormalkan jenis pekerjaan ke enum yang valid: PROJECT atau ROUTINE. */
 export function normalizePattern(type) {
   return type === WORK_MODE.ROUTINE ? WORK_MODE.ROUTINE : WORK_MODE.PROJECT
 }

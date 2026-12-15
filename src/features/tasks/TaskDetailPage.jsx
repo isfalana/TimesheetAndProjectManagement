@@ -938,7 +938,7 @@ export default function TaskDetailPage() {
                     gap: 6,
                     cursor: uploading ? 'not-allowed' : 'pointer',
                     fontSize: 'var(--font-size-xs)',
-                    fontWeight: 600,
+                    fontWeight: 'var(--font-weight-semibold)',
                     color: 'var(--color-primary)',
                   }}
                 >
@@ -973,7 +973,7 @@ export default function TaskDetailPage() {
                       <div
                         style={{
                           fontSize: 'var(--font-size-sm)',
-                          fontWeight: 500,
+                          fontWeight: 'var(--font-weight-medium)',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',

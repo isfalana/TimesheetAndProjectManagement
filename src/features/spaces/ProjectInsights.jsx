@@ -14,7 +14,7 @@ const STATUS_ORDER = [
 ]
 
 const STATUS_COLORS = {
-  [TASK_STATUS.DRAFT]: '#9ca3af',
+  [TASK_STATUS.DRAFT]: 'var(--color-text-tertiary)',
   [TASK_STATUS.IN_PROGRESS]: 'var(--color-info)',
   [TASK_STATUS.SUBMITTED]: 'var(--color-secondary)',
   [TASK_STATUS.APPROVED]: 'var(--color-success)',

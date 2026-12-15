@@ -390,7 +390,7 @@ export default function TasksPage() {
                   </div>
 
                   <div>
-                    <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600 }}>
+                    <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 'var(--font-weight-semibold)' }}>
                       {task.title}
                     </h3>
                     <span className={pageStyles.muted}>
@@ -401,7 +401,7 @@ export default function TasksPage() {
                   <div>
                     <div className={pageStyles.rowBetween} style={{ marginBottom: 4 }}>
                       <span className={pageStyles.muted}>Progress</span>
-                      <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}>
+                      <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-semibold)' }}>
                         {task.progress_percent}%
                       </span>
                     </div>

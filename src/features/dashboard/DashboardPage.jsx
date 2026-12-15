@@ -104,25 +104,25 @@ export default function DashboardPage() {
   const missingUsers = summary?.missing_worklog_users || []
 
   return (
-    <div className={tsStyles.page}>
+    <div className={pageStyles.page}>
       <div className={tsStyles.breadcrumb}>
         <span>Beranda</span>
       </div>
 
-      <div className={tsStyles.titleRow}>
+      <div className={pageStyles.pageHeader}>
         <div className={tsStyles.titleLeft}>
           <div className={tsStyles.titleIcon}>
             <BarChart3 size={19} />
           </div>
           <div>
-            <h1 className={tsStyles.title}>Beranda</h1>
-            <span className={pageStyles.muted}>
+            <h1 className={pageStyles.pageTitle}>Beranda</h1>
+            <p className={pageStyles.pageSubtitle}>
               Ringkasan proyek, progres tugas, dan aktivitas harian unit kerja.
-            </span>
+            </p>
           </div>
         </div>
 
-        <div className={pageStyles.rowGap}>
+        <div className={pageStyles.headerActions}>
           <Button variant="secondary" size="sm" onClick={loadSummary} loading={loading}>
             <RefreshCw size={14} /> Muat Ulang
           </Button>
@@ -200,7 +200,7 @@ export default function DashboardPage() {
             <div className={styles.tallCard}>
               <div className={styles.tallHeader}>
                 <span>Total Proyek</span>
-                <Link to="/projects" style={{ fontSize: 12 }}>
+                <Link to="/projects" style={{ fontSize: 'var(--font-size-xs)' }}>
                   Detail &gt;&gt;
                 </Link>
               </div>
@@ -223,7 +223,7 @@ export default function DashboardPage() {
             <div className={styles.tallCard}>
               <div className={styles.tallHeader}>
                 <span>Total Tugas</span>
-                <Link to="/tasks" style={{ fontSize: 12 }}>
+                <Link to="/tasks" style={{ fontSize: 'var(--font-size-xs)' }}>
                   Detail &gt;&gt;
                 </Link>
               </div>
@@ -251,7 +251,7 @@ export default function DashboardPage() {
 
             <Link to="/tasks?status=REVISION" className={styles.metricTile}>
               <span className={styles.metricTitle}>Perlu Revisi / Ditunda</span>
-              <span className={styles.metricNumber} style={{ color: '#b45309' }}>
+              <span className={styles.metricNumber} style={{ color: 'var(--color-warning-strong)' }}>
                 {tasksByStatus.REVISION ?? 0}
               </span>
               <span className={styles.metricCaption}>Tugas</span>

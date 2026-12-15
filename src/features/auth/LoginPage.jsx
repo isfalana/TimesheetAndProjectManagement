@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
-import bgMenuLogin from '@/assets/bg-menuLogin.jpg'
+import bgPermata from '@/assets/bg-Permata.png'
 import { useAuth } from '@/app/providers/authContext'
 import { AlertBanner, useToast } from '@/components/feedback'
 import { Button, Input, Modal } from '@/components/ui'
@@ -50,7 +50,7 @@ export default function LoginPage() {
   return (
     <div
       className={styles.page}
-      style={{ backgroundImage: `url(${bgMenuLogin})` }}
+      style={{ backgroundImage: `url(${bgPermata})` }}
     >
       <div className={styles.card}>
         <div className={styles.header}>
