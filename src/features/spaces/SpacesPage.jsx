@@ -63,6 +63,11 @@ export default function SpacesPage() {
   const taskDetailState = { from: location.pathname + location.search, fromLabel: 'Kembali' }
 
   const canManageProject = roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT
+  const [projectDetail, setProjectDetail] = useState(null)
+  const [projectMembers, setProjectMembers] = useState([])
+  const [membersModalOpen, setMembersModalOpen] = useState(false)
+  const [memberForm, setMemberForm] = useState({ user_id: '', membership_role: 'CONTRIBUTOR' })
+  const [savingMember, setSavingMember] = useState(false)
   const [tab, setTab] = useState('overview') // 'overview' | 'list' | 'board'
   const [search, setSearch] = useState('')
 
@@ -144,6 +149,31 @@ export default function SpacesPage() {
     return () => clearTimeout(id)
   }, [loadData])
 
+  const loadProjectDetail = useCallback(async () => {
+    if (!projectId) {
+      setProjectDetail(null)
+      setProjectMembers([])
+      return
+    }
+    try {
+      const detail = await projectService.getById(projectId)
+      setProjectDetail(detail || null)
+      if (canManageProject) {
+        const members = await projectService.listMembers(projectId)
+        setProjectMembers(Array.isArray(members) ? members : [])
+      } else {
+        setProjectMembers([])
+      }
+    } catch {
+      // detail gagal dimuat; list view tetap memakai data project yang ada
+    }
+  }, [projectId, canManageProject])
+
+  useEffect(() => {
+    const id = setTimeout(loadProjectDetail, 0)
+    return () => clearTimeout(id)
+  }, [loadProjectDetail])
+
   const changeBoardTaskStatus = async (task, nextStatus) => {
     if (!task || task.status === nextStatus) return
     if (!(ALLOWED_TASK_TRANSITIONS[task.status] || []).includes(nextStatus)) {
@@ -178,6 +208,10 @@ export default function SpacesPage() {
   const currentUnit = units.find((u) => u.id_unit === activeUnitId)
   const currentProject = projectId ? projects.find((p) => p.id === projectId) : null
   const isRoutineProject = currentProject ? isRoutinePattern(currentProject.project_type) : false
+  const myMembershipRole = projectDetail?.my_membership?.membership_role || null
+  const canAddTask = currentProject
+    ? canManageProject || myMembershipRole === 'CONTRIBUTOR'
+    : canManageProject
 
   const scopedProjects = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -225,6 +259,73 @@ export default function SpacesPage() {
     () => scopedTasks.map((t) => t.assignee?.nama_karyawan).filter(Boolean),
     [scopedTasks],
   )
+
+  const loadMembers = async () => {
+    if (!currentProject?.id || !canManageProject) return
+    try {
+      const items = await projectService.listMembers(currentProject.id)
+      setProjectMembers(Array.isArray(items) ? items : [])
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal memuat anggota project')
+    }
+  }
+
+  useEffect(() => {
+    if (!membersModalOpen || !currentProject?.id || !canManageProject) return
+    let active = true
+    projectService
+      .listMembers(currentProject.id)
+      .then((items) => {
+        if (active) setProjectMembers(Array.isArray(items) ? items : [])
+      })
+      .catch((err) => {
+        if (active) toast.error(err.userMessage || 'Gagal memuat anggota project')
+      })
+    return () => {
+      active = false
+    }
+  }, [membersModalOpen, currentProject?.id, canManageProject, toast])
+
+  const handleAddMember = async (e) => {
+    e.preventDefault()
+    if (!currentProject?.id || !memberForm.user_id) return
+    setSavingMember(true)
+    try {
+      await projectService.addMember(currentProject.id, {
+        user_id: memberForm.user_id,
+        membership_role: memberForm.membership_role,
+      })
+      toast.success('Anggota project berhasil ditambahkan')
+      setMemberForm({ user_id: '', membership_role: 'CONTRIBUTOR' })
+      loadMembers()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal menambah anggota project')
+    } finally {
+      setSavingMember(false)
+    }
+  }
+
+  const handleChangeMemberRole = async (userId, membershipRole) => {
+    if (!currentProject?.id) return
+    try {
+      await projectService.updateMember(currentProject.id, userId, { membership_role: membershipRole })
+      toast.success('Role anggota diperbarui')
+      loadMembers()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal memperbarui role anggota')
+    }
+  }
+
+  const handleRemoveMember = async (userId) => {
+    if (!currentProject?.id) return
+    try {
+      await projectService.removeMember(currentProject.id, userId)
+      toast.success('Anggota project dihapus')
+      loadMembers()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal menghapus anggota project')
+    }
+  }
 
   const handleOpenAddProject = () => {
     setProjForm({
@@ -491,14 +592,21 @@ export default function SpacesPage() {
 
           {currentProject ? (
             <>
-              {isRoutineProject && (
+              {canManageProject && (
+                <Button size="sm" variant="ghost" onClick={() => setMembersModalOpen(true)}>
+                  Kelola Anggota
+                </Button>
+              )}
+              {isRoutineProject && canAddTask && (
                 <Button size="sm" variant="ghost" onClick={() => setTemplateProject(currentProject)}>
                   <Plus size={14} /> Dari Template
                 </Button>
               )}
-              <Button size="sm" onClick={handleOpenAddTask}>
-                <Plus size={14} /> Tambah Tugas
-              </Button>
+              {canAddTask && (
+                <Button size="sm" onClick={handleOpenAddTask}>
+                  <Plus size={14} /> Tambah Tugas
+                </Button>
+              )}
             </>
           ) : (
             canManageProject && (
@@ -521,9 +629,11 @@ export default function SpacesPage() {
             project={currentProject}
             tasks={scopedTasks}
             emptyAction={
-              <Button size="sm" onClick={() => setTemplateProject(currentProject)}>
-                <Plus size={14} /> Tambah dari Template
-              </Button>
+              canAddTask ? (
+                <Button size="sm" onClick={() => setTemplateProject(currentProject)}>
+                  <Plus size={14} /> Tambah dari Template
+                </Button>
+              ) : null
             }
           />
 
@@ -541,7 +651,11 @@ export default function SpacesPage() {
                 <div style={{ padding: 28 }}>
                   <EmptyState
                     title="Belum ada tugas di proyek ini"
-                    description="Klik tombol Tambah Tugas untuk membuat pekerjaan pertama."
+                    description={
+                      canAddTask
+                        ? 'Klik tombol Tambah Tugas untuk membuat pekerjaan pertama.'
+                        : 'Belum ada tugas yang dapat ditampilkan untuk proyek ini.'
+                    }
                   />
                 </div>
               ) : (
@@ -1005,6 +1119,107 @@ export default function SpacesPage() {
             />
           </div>
         </form>
+      </Modal>
+
+      {/* Kelola Anggota Project (Admin / Kepala Unit) */}
+      <Modal
+        open={membersModalOpen}
+        onClose={() => setMembersModalOpen(false)}
+        title="Kelola Anggota Project"
+        footer={
+          <Button variant="ghost" onClick={() => setMembersModalOpen(false)}>
+            Tutup
+          </Button>
+        }
+      >
+        <div className={pageStyles.stack}>
+          <p className={pageStyles.muted} style={{ margin: 0 }}>
+            Tambahkan Staff unit ini ke project agar dapat melihat dan mengerjakan task sesuai rolenya.
+          </p>
+
+          <form onSubmit={handleAddMember} className={pageStyles.formGrid}>
+            <Select
+              label="Staff"
+              value={memberForm.user_id}
+              onChange={(e) => setMemberForm((f) => ({ ...f, user_id: e.target.value }))}
+              required
+            >
+              <option value="">Pilih Staff</option>
+              {members
+                .filter((m) => {
+                  const inUnit = !currentProject?.unit_id || m.id_unit === currentProject.unit_id
+                  const role = m.role?.nama_role || m.role
+                  const isStaff = role === ROLES.STAFF
+                  const already = projectMembers.some((pm) => pm.user_id === m.id_nik)
+                  return inUnit && isStaff && !already
+                })
+                .map((m) => (
+                  <option key={m.id_nik} value={m.id_nik}>
+                    {m.nama_karyawan} ({m.id_nik})
+                  </option>
+                ))}
+            </Select>
+            <Select
+              label="Role Anggota"
+              value={memberForm.membership_role}
+              onChange={(e) => setMemberForm((f) => ({ ...f, membership_role: e.target.value }))}
+            >
+              <option value="CONTRIBUTOR">Contributor (bisa lihat & buat/update task)</option>
+              <option value="VIEWER">Viewer (hanya lihat)</option>
+            </Select>
+            <div className={pageStyles.fullSpan}>
+              <Button type="submit" loading={savingMember} disabled={!memberForm.user_id}>
+                Tambah Anggota
+              </Button>
+            </div>
+          </form>
+
+          <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-3)' }}>
+            <strong style={{ fontSize: 'var(--font-size-sm)' }}>Anggota saat ini</strong>
+            {projectMembers.length === 0 ? (
+              <p className={pageStyles.muted} style={{ marginTop: 8 }}>Belum ada anggota project.</p>
+            ) : (
+              <div className={pageStyles.stack} style={{ marginTop: 10 }}>
+                {projectMembers.map((pm) => (
+                  <div
+                    key={pm.id}
+                    className={pageStyles.rowBetween}
+                    style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-semibold)' }}>
+                        {pm.user?.nama_karyawan || pm.user_id}
+                      </div>
+                      <div className={pageStyles.muted}>
+                        {pm.user?.id_nik || pm.user_id} · {pm.membership_role === 'CONTRIBUTOR' ? 'Contributor' : 'Viewer'}
+                      </div>
+                    </div>
+                    <div className={pageStyles.rowGap}>
+                      <select
+                        value={pm.membership_role}
+                        onChange={(e) => handleChangeMemberRole(pm.user_id, e.target.value)}
+                        style={{
+                          height: 30,
+                          borderRadius: 8,
+                          border: '1px solid var(--color-divider)',
+                          padding: '0 8px',
+                          fontSize: 'var(--font-size-xs)',
+                        }}
+                        aria-label={`Role ${pm.user?.nama_karyawan || pm.user_id}`}
+                      >
+                        <option value="CONTRIBUTOR">Contributor</option>
+                        <option value="VIEWER">Viewer</option>
+                      </select>
+                      <Button size="sm" variant="ghost" onClick={() => handleRemoveMember(pm.user_id)}>
+                        Hapus
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </Modal>
 
       {/* Langkah 2 (khusus project 🔁): pilih aktivitas dari template */}

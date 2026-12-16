@@ -9,7 +9,7 @@ import {
   WORK_MODE,
 } from '@/constants/statuses'
 import { formatDate } from '@/lib/format'
-import { projectService, unitService } from '@/services/api'
+import { projectService, unitService, userService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
 import {
   Badge,
@@ -77,6 +77,14 @@ export default function ProjectsPage() {
 
   // Langkah 2 (khusus project 🔁 Rutin): pilih template aktivitas
   const [templateProject, setTemplateProject] = useState(null)
+
+  // Kelola anggota project
+  const [membersProject, setMembersProject] = useState(null)
+  const [projectMembers, setProjectMembers] = useState([])
+  const [memberForm, setMemberForm] = useState({ user_id: '', membership_role: 'CONTRIBUTOR' })
+  const [memberLoading, setMemberLoading] = useState(false)
+  const [memberSaving, setMemberSaving] = useState(false)
+  const [memberUsers, setMemberUsers] = useState([])
 
   useEffect(() => {
     if (roleName === ROLES.ADMIN) {
@@ -159,6 +167,77 @@ export default function ProjectsPage() {
       active = false
     }
   }, [modalOpen, editing, roleName, form.unit_id])
+
+  const openMembers = async (project) => {
+    setMembersProject(project)
+    setMemberForm({ user_id: '', membership_role: 'CONTRIBUTOR' })
+    setMemberLoading(true)
+    try {
+      const [members, usersRes] = await Promise.all([
+        projectService.listMembers(project.id),
+        userService.list({ limit: 100, is_active: true, id_unit: project.unit_id }),
+      ])
+      setProjectMembers(Array.isArray(members) ? members : [])
+      setMemberUsers(usersRes?.items || [])
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal memuat anggota project')
+      setProjectMembers([])
+      setMemberUsers([])
+    } finally {
+      setMemberLoading(false)
+    }
+  }
+
+  const refreshMembers = async () => {
+    if (!membersProject) return
+    try {
+      const members = await projectService.listMembers(membersProject.id)
+      setProjectMembers(Array.isArray(members) ? members : [])
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal memuat anggota project')
+    }
+  }
+
+  const handleAddMember = async (e) => {
+    e.preventDefault()
+    if (!membersProject || !memberForm.user_id) return
+    setMemberSaving(true)
+    try {
+      await projectService.addMember(membersProject.id, {
+        user_id: memberForm.user_id,
+        membership_role: memberForm.membership_role,
+      })
+      toast.success('Anggota project berhasil ditambahkan')
+      setMemberForm({ user_id: '', membership_role: 'CONTRIBUTOR' })
+      refreshMembers()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal menambah anggota project')
+    } finally {
+      setMemberSaving(false)
+    }
+  }
+
+  const handleChangeMemberRole = async (userId, membershipRole) => {
+    if (!membersProject) return
+    try {
+      await projectService.updateMember(membersProject.id, userId, { membership_role: membershipRole })
+      toast.success('Role anggota diperbarui')
+      refreshMembers()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal memperbarui role anggota')
+    }
+  }
+
+  const handleRemoveMember = async (userId) => {
+    if (!membersProject) return
+    try {
+      await projectService.removeMember(membersProject.id, userId)
+      toast.success('Anggota project dihapus')
+      refreshMembers()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal menghapus anggota project')
+    }
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -412,6 +491,14 @@ export default function ProjectsPage() {
                         <Button
                           size="sm"
                           variant="ghost"
+                          onClick={() => openMembers(p)}
+                          aria-label={`Kelola anggota ${p.name}`}
+                        >
+                          Anggota
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
                           onClick={() => openEdit(p)}
                           aria-label={`Ubah ${p.name}`}
                         >
@@ -598,6 +685,94 @@ export default function ProjectsPage() {
           onCreated={() => loadProjects()}
         />
       )}
+
+      <Modal
+        open={Boolean(membersProject)}
+        onClose={() => setMembersProject(null)}
+        title={membersProject ? `Kelola Anggota Project: ${membersProject.name}` : 'Kelola Anggota Project'}
+        size="md"
+        footer={
+          <Button variant="ghost" onClick={() => setMembersProject(null)}>
+            Tutup
+          </Button>
+        }
+      >
+        <div className={pageStyles.stack}>
+          <p className={pageStyles.muted} style={{ margin: 0 }}>
+            Hanya Staff di unit project yang bisa ditambahkan. Contributor dapat melihat dan membuat/mengisi task. Viewer hanya dapat melihat.
+          </p>
+
+          <form onSubmit={handleAddMember} className={pageStyles.formGrid}>
+            <Select
+              label="Staff"
+              value={memberForm.user_id}
+              onChange={(e) => setMemberForm((f) => ({ ...f, user_id: e.target.value }))}
+              required
+            >
+              <option value="">Pilih Staff</option>
+              {memberUsers
+                .filter((m) => (m.role?.nama_role || m.role) === ROLES.STAFF)
+                .filter((m) => !projectMembers.some((pm) => pm.user_id === m.id_nik))
+                .map((m) => (
+                  <option key={m.id_nik} value={m.id_nik}>
+                    {m.nama_karyawan} ({m.id_nik})
+                  </option>
+                ))}
+            </Select>
+            <Select
+              label="Role Anggota"
+              value={memberForm.membership_role}
+              onChange={(e) => setMemberForm((f) => ({ ...f, membership_role: e.target.value }))}
+            >
+              <option value="CONTRIBUTOR">Contributor</option>
+              <option value="VIEWER">Viewer</option>
+            </Select>
+            <div className={pageStyles.fullSpan}>
+              <Button type="submit" loading={memberSaving} disabled={!memberForm.user_id}>
+                Tambah Anggota
+              </Button>
+            </div>
+          </form>
+
+          <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-3)' }}>
+            <strong style={{ fontSize: 'var(--font-size-sm)' }}>Anggota saat ini</strong>
+            {memberLoading ? (
+              <p className={pageStyles.muted} style={{ marginTop: 8 }}>Memuat anggota...</p>
+            ) : projectMembers.length === 0 ? (
+              <p className={pageStyles.muted} style={{ marginTop: 8 }}>Belum ada anggota project.</p>
+            ) : (
+              <div className={pageStyles.stack} style={{ marginTop: 10 }}>
+                {projectMembers.map((pm) => (
+                  <div key={pm.id} className={pageStyles.rowBetween} style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-semibold)' }}>
+                        {pm.user?.nama_karyawan || pm.user_id}
+                      </div>
+                      <div className={pageStyles.muted}>
+                        {pm.user?.id_nik || pm.user_id} · {pm.membership_role === 'CONTRIBUTOR' ? 'Contributor' : 'Viewer'}
+                      </div>
+                    </div>
+                    <div className={pageStyles.rowGap}>
+                      <select
+                        value={pm.membership_role}
+                        onChange={(e) => handleChangeMemberRole(pm.user_id, e.target.value)}
+                        aria-label={`Role ${pm.user?.nama_karyawan || pm.user_id}`}
+                        style={{ height: 30, borderRadius: 8, border: '1px solid var(--color-divider)', padding: '0 8px', fontSize: 'var(--font-size-xs)' }}
+                      >
+                        <option value="CONTRIBUTOR">Contributor</option>
+                        <option value="VIEWER">Viewer</option>
+                      </select>
+                      <Button size="sm" variant="ghost" onClick={() => handleRemoveMember(pm.user_id)}>
+                        Hapus
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

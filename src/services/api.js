@@ -67,6 +67,22 @@ export const projectService = {
     const res = await http.delete(`/projects/${id}`)
     return res.data
   },
+  async listMembers(projectId) {
+    const res = await http.get(`/projects/${projectId}/members`)
+    return res.data.data || []
+  },
+  async addMember(projectId, payload) {
+    const res = await http.post(`/projects/${projectId}/members`, payload)
+    return res.data.data
+  },
+  async updateMember(projectId, userId, payload) {
+    const res = await http.patch(`/projects/${projectId}/members/${userId}`, payload)
+    return res.data.data
+  },
+  async removeMember(projectId, userId) {
+    const res = await http.delete(`/projects/${projectId}/members/${userId}`)
+    return res.data
+  },
 }
 
 export const taskService = {
