@@ -274,7 +274,7 @@ export default function ApprovalsPage() {
                 <Link
                   to={`/tasks/${w.task_id}`}
                   state={taskDetailState}
-                  style={{ fontWeight: 600 }}
+                  style={{ fontWeight: 'var(--font-weight-semibold)' }}
                 >
                   {w.task?.title || '-'}
                 </Link>
@@ -328,7 +328,7 @@ export default function ApprovalsPage() {
               <Link
                 to={`/tasks/${t.id}`}
                 state={taskDetailState}
-                style={{ fontWeight: 600, fontSize: 'var(--font-size-lg)' }}
+                style={{ fontWeight: 'var(--font-weight-semibold)', fontSize: 'var(--font-size-lg)' }}
               >
                 {t.title}
               </Link>
@@ -343,7 +343,7 @@ export default function ApprovalsPage() {
                 <Link
                   to={`/tasks/${t.id}`}
                   state={taskDetailState}
-                  style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}
+                  style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-semibold)' }}
                 >
                   Lihat Detail &gt;&gt;
                 </Link>

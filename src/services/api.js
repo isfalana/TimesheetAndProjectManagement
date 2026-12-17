@@ -46,6 +46,15 @@ export const projectService = {
     const res = await http.get(`/projects/${id}`)
     return res.data.data
   },
+  async nextCode(unitId) {
+    const params = unitId ? { unit_id: unitId } : {}
+    const res = await http.get('/projects/next-code', { params })
+    const data = res.data.data
+    if (typeof data === 'string') return { code: data }
+    return {
+      code: data?.code || data?.next_code || data?.nextCode || '',
+    }
+  },
   async create(payload) {
     const res = await http.post('/projects', payload)
     return res.data.data
@@ -56,6 +65,22 @@ export const projectService = {
   },
   async remove(id) {
     const res = await http.delete(`/projects/${id}`)
+    return res.data
+  },
+  async listMembers(projectId) {
+    const res = await http.get(`/projects/${projectId}/members`)
+    return res.data.data || []
+  },
+  async addMember(projectId, payload) {
+    const res = await http.post(`/projects/${projectId}/members`, payload)
+    return res.data.data
+  },
+  async updateMember(projectId, userId, payload) {
+    const res = await http.patch(`/projects/${projectId}/members/${userId}`, payload)
+    return res.data.data
+  },
+  async removeMember(projectId, userId) {
+    const res = await http.delete(`/projects/${projectId}/members/${userId}`)
     return res.data
   },
 }

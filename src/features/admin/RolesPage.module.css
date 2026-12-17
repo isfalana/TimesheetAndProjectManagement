@@ -4,8 +4,8 @@
   gap: 10px;
   padding: 12px 14px;
   margin-bottom: var(--space-4);
-  border: 1px solid rgba(108, 63, 153, 0.25);
-  background-color: rgba(108, 63, 153, 0.05);
+  border: 1px solid var(--color-primary-outline);
+  background-color: var(--color-primary-soft);
   border-radius: var(--radius-md);
   font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
@@ -36,7 +36,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 10px 12px;
-  background-color: #fff;
+  background-color: var(--color-surface);
 }
 
 .permGroupHeader {
@@ -58,8 +58,8 @@
   border: none;
   background: none;
   padding: 0;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-semibold);
   color: var(--color-primary);
   cursor: pointer;
 }
@@ -94,7 +94,7 @@
 
 .permCode {
   display: block;
-  font-size: 10px;
+  font-size: var(--font-size-3xs);
   color: var(--color-text-secondary);
   opacity: 0.7;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

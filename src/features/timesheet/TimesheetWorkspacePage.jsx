@@ -218,7 +218,7 @@ export default function TimesheetWorkspacePage() {
   const revisionCount = tasks.filter((t) => t.status === TASK_STATUS.REVISION).length
 
   return (
-    <div className={styles.page}>
+    <div className={pageStyles.page}>
       <div className={styles.breadcrumb}>
         <Link to="/spaces">Unit</Link>
         <span>/</span>
@@ -226,20 +226,20 @@ export default function TimesheetWorkspacePage() {
       </div>
 
       {/* Header */}
-      <div className={styles.titleRow}>
+      <div className={pageStyles.pageHeader}>
         <div className={styles.titleLeft}>
           <div className={styles.titleIcon}>
             <Clock size={19} />
           </div>
           <div>
-            <h1 className={styles.title}>Timesheet</h1>
-            <span className={pageStyles.muted}>
+            <h1 className={pageStyles.pageTitle}>Timesheet</h1>
+            <p className={pageStyles.pageSubtitle}>
               Ringkasan dan pemantauan waktu kerja tim berdasarkan catatan kegiatan harian.
-            </span>
+            </p>
           </div>
         </div>
 
-        <div className={pageStyles.rowGap}>
+        <div className={pageStyles.headerActions}>
           <AvatarStack names={teamNames} max={4} size={28} />
           <Button
             size="sm"
@@ -277,7 +277,7 @@ export default function TimesheetWorkspacePage() {
           </button>
         </div>
 
-        <div className={pageStyles.rowGap}>
+        <div className={styles.filterGroup}>
           {roleName === ROLES.ADMIN && (
             <select
               value={filterUnit}
@@ -293,14 +293,7 @@ export default function TimesheetWorkspacePage() {
                   if (!nextProjects.some((p) => p.id === filterProject)) setFilterProject('')
                 }
               }}
-              style={{
-                height: 32,
-                padding: '0 10px',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-divider)',
-                backgroundColor: '#fff',
-                fontSize: 12,
-              }}
+              className={styles.filterSelect}
             >
               <option value="">Semua Unit</option>
               {units.map((u) => (
@@ -314,14 +307,7 @@ export default function TimesheetWorkspacePage() {
           <select
             value={filterProject}
             onChange={(e) => setFilterProject(e.target.value)}
-            style={{
-              height: 32,
-              padding: '0 10px',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--color-divider)',
-              backgroundColor: '#fff',
-              fontSize: 12,
-            }}
+            className={styles.filterSelect}
           >
             <option value="">{filterUnit ? 'Semua Proyek Unit' : 'Semua Proyek'}</option>
             {scopedProjects.map((p) => (
@@ -335,14 +321,7 @@ export default function TimesheetWorkspacePage() {
             <select
               value={filterMember}
               onChange={(e) => setFilterMember(e.target.value)}
-              style={{
-                height: 32,
-                padding: '0 10px',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-divider)',
-                backgroundColor: '#fff',
-                fontSize: 12,
-              }}
+              className={styles.filterSelect}
             >
               <option value="">{filterUnit ? 'Semua Anggota Unit' : 'Semua Anggota'}</option>
               {scopedMembers.map((m) => (
@@ -430,7 +409,7 @@ export default function TimesheetWorkspacePage() {
                   {weekDays.map((d) => (
                     <th key={d.iso} className={d.iso === todayIso ? styles.thToday : ''}>
                       <div>{d.dayName}</div>
-                      <div style={{ fontSize: 13, fontWeight: 700 }}>{d.dayNum}</div>
+                      <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-bold)' }}>{d.dayNum}</div>
                     </th>
                   ))}
                   <th style={{ width: 82 }}>Total</th>
@@ -462,12 +441,12 @@ export default function TimesheetWorkspacePage() {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 8,
-                                fontWeight: 700,
+                                fontWeight: 'var(--font-weight-bold)',
                               }}
                             >
                               {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                               <StatusBadge status={group.status} />
-                              <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>
+                              <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-xs)' }}>
                                 {group.items.length}
                               </span>
                             </button>
@@ -487,11 +466,11 @@ export default function TimesheetWorkspacePage() {
                                     <Link
                                       to={`/tasks/${task.id}`}
                                       state={taskDetailState}
-                                      style={{ fontWeight: 600, color: 'var(--color-text)', fontSize: 13 }}
+                                      style={{ fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-text)', fontSize: 'var(--font-size-sm)' }}
                                     >
                                       {task.title}
                                     </Link>
-                                    <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                                    <div style={{ fontSize: 'var(--font-size-2xs)', color: 'var(--color-text-secondary)' }}>
                                       {task.project?.name || '-'}
                                     </div>
                                   </div>
@@ -524,7 +503,7 @@ export default function TimesheetWorkspacePage() {
                                     </td>
                                   )
                                 })}
-                                <td style={{ textAlign: 'center', fontWeight: 700, fontSize: 13 }}>
+                                <td style={{ textAlign: 'center', fontWeight: 'var(--font-weight-bold)', fontSize: 'var(--font-size-sm)' }}>
                                   {rowTotal > 0 ? formatMinutes(rowTotal) : '—'}
                                 </td>
                               </tr>
@@ -586,16 +565,16 @@ export default function TimesheetWorkspacePage() {
                   </div>
                   <StatusBadge status={w.approval_status} type="worklog" />
                 </div>
-                <Link to={`/tasks/${w.task_id}`} state={taskDetailState} style={{ fontWeight: 600 }}>
+                <Link to={`/tasks/${w.task_id}`} state={taskDetailState} style={{ fontWeight: 'var(--font-weight-semibold)' }}>
                   {w.task?.title || '-'}
                 </Link>
-                <p style={{ fontSize: 13, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                <p style={{ fontSize: 'var(--font-size-sm)', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                   {w.description}
                 </p>
                 {w.obstacles && (
                   <p
                     style={{
-                      fontSize: 12,
+                      fontSize: 'var(--font-size-xs)',
                       color: 'var(--color-error)',
                       overflowWrap: 'anywhere',
                       wordBreak: 'break-word',
@@ -635,7 +614,7 @@ export default function TimesheetWorkspacePage() {
             </div>
             <div className={styles.kpiCard}>
               <span className={pageStyles.muted}>Perlu Revisi</span>
-              <span className={styles.kpiValue} style={{ color: '#b45309' }}>
+              <span className={styles.kpiValue} style={{ color: 'var(--color-warning-strong)' }}>
                 {revisionCount}
               </span>
               <span className={pageStyles.muted}>Tindak lanjut segera</span>
@@ -667,7 +646,7 @@ export default function TimesheetWorkspacePage() {
                       <div key={t.id} className={styles.boardCard}>
                         <div className={pageStyles.rowBetween}>
                           <PriorityBadge priority={t.priority} />
-                          <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                          <span style={{ fontSize: 'var(--font-size-2xs)', color: 'var(--color-text-secondary)' }}>
                             {t.progress_percent ?? 0}%
                           </span>
                         </div>
@@ -675,7 +654,7 @@ export default function TimesheetWorkspacePage() {
                         <Link
                           to={`/tasks/${t.id}`}
                           state={taskDetailState}
-                          style={{ fontWeight: 600, fontSize: 13, color: 'var(--color-text)' }}
+                          style={{ fontWeight: 'var(--font-weight-semibold)', fontSize: 'var(--font-size-sm)', color: 'var(--color-text)' }}
                         >
                           {t.title}
                         </Link>
@@ -683,7 +662,7 @@ export default function TimesheetWorkspacePage() {
                         <div className={pageStyles.rowBetween}>
                           <Avatar name={t.assignee?.nama_karyawan} size={24} />
                           {t.deadline && (
-                            <span style={{ fontSize: 11, color: 'var(--color-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <span style={{ fontSize: 'var(--font-size-2xs)', color: 'var(--color-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                               <Calendar size={11} /> {formatShortDate(t.deadline)}
                             </span>
                           )}
@@ -732,9 +711,9 @@ export default function TimesheetWorkspacePage() {
                   padding: '0 14px',
                   borderRadius: 'var(--radius-md)',
                   backgroundColor: 'var(--color-primary)',
-                  color: '#fff',
-                  fontSize: 13,
-                  fontWeight: 600,
+                  color: 'var(--color-text-inverse)',
+                  fontSize: 'var(--font-size-sm)',
+                  fontWeight: 'var(--font-weight-semibold)',
                 }}
               >
                 Buka Detail Tugas
@@ -745,10 +724,10 @@ export default function TimesheetWorkspacePage() {
       >
         {selectedCell?.task && (
           <div style={{ marginBottom: 14 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text)' }}>
+            <div style={{ fontSize: 'var(--font-size-md)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-text)' }}>
               {selectedCell.task.title}
             </div>
-            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+            <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)', marginTop: 2 }}>
               {selectedCell.task.project?.name || '-'} · Penanggung jawab:{' '}
               {selectedCell.task.assignee?.nama_karyawan || '-'}
             </div>
@@ -789,7 +768,7 @@ export default function TimesheetWorkspacePage() {
 
                 <p
                   style={{
-                    fontSize: 13,
+                    fontSize: 'var(--font-size-sm)',
                     margin: 0,
                     overflowWrap: 'anywhere',
                     wordBreak: 'break-word',
@@ -802,7 +781,7 @@ export default function TimesheetWorkspacePage() {
                 {entry.obstacles && (
                   <p
                     style={{
-                      fontSize: 12,
+                      fontSize: 'var(--font-size-xs)',
                       margin: 0,
                       color: 'var(--color-error)',
                       overflowWrap: 'anywhere',
@@ -816,7 +795,7 @@ export default function TimesheetWorkspacePage() {
                 {entry.review_note && (
                   <p
                     style={{
-                      fontSize: 12,
+                      fontSize: 'var(--font-size-xs)',
                       margin: 0,
                       color: 'var(--color-text-secondary)',
                       overflowWrap: 'anywhere',
@@ -827,7 +806,7 @@ export default function TimesheetWorkspacePage() {
                   </p>
                 )}
 
-                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                <div style={{ fontSize: 'var(--font-size-2xs)', color: 'var(--color-text-secondary)' }}>
                   Dicatat oleh {entry.user?.nama_karyawan || entry.user_id}
                 </div>
               </div>

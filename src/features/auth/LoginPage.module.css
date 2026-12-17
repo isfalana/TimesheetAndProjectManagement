@@ -1,9 +1,13 @@
 .page {
   min-height: 100vh;
-  background-color: #ffffff;
+  min-height: 100dvh;
+  width: 100%;
+  background-color: var(--color-surface);
+  /* Latar menyesuaikan ukuran halaman: ornamen pojok tidak terpotong
+     saat jendela di-restore down atau di-zoom. */
   background-repeat: no-repeat;
   background-position: center;
-  background-size: cover;
+  background-size: 100% 100%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -40,7 +44,7 @@
 
 .subtitle {
   font-size: var(--font-size-sm);
-  color: #4b5563;
+  color: var(--color-text-secondary);
 }
 
 .form {
@@ -50,7 +54,7 @@
 }
 
 .inputOverride {
-  background-color: #ffffff;
+  background-color: var(--color-surface);
   box-shadow: 0 1px 3px rgba(30, 30, 47, 0.06);
 }
 

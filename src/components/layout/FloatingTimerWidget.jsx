@@ -314,7 +314,7 @@ function FloatingTimerContent() {
 
             {taskDetail && (
               <div className={styles.subtaskBox}>
-                <strong style={{ fontSize: 13 }}>Checklist Subtask</strong>
+                <strong style={{ fontSize: 'var(--font-size-sm)' }}>Checklist Subtask</strong>
                 {taskDetail.subtasks?.length ? (
                   <>
                     {taskDetail.subtasks.map((sub) => (
@@ -395,7 +395,7 @@ function FloatingTimerContent() {
                 />
               </div>
               <div className={pageStyles.fullSpan}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--font-size-sm)' }}>
                   <input
                     type="checkbox"
                     checked={form.mark_submitted}
@@ -410,12 +410,12 @@ function FloatingTimerContent() {
                 <Link
                   to={`/tasks/${timer.taskId}`}
                   onClick={minimizeTimer}
-                  style={{ fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  style={{ fontSize: 'var(--font-size-sm)', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                 >
                   <ExternalLink size={14} /> Buka Detail Tugas
                 </Link>
                 <Button type="submit" loading={saving}>
-                  <Square size={13} fill="#fff" /> Selesaikan &amp; Simpan Catatan ({formatMinutes(estimatedDurationMinutes)})
+                  <Square size={13} fill="currentColor" /> Selesaikan &amp; Simpan Catatan ({formatMinutes(estimatedDurationMinutes)})
                 </Button>
               </div>
             </form>
@@ -501,7 +501,7 @@ function FloatingTimerContent() {
             {timer.paused ? 'Lanjut' : 'Jeda'}
           </Button>
           <Button size="sm" onClick={expandTimer}>
-            <Square size={12} fill="#fff" /> Selesai &amp; Simpan
+            <Square size={12} fill="currentColor" /> Selesai &amp; Simpan
           </Button>
         </div>
       </div>

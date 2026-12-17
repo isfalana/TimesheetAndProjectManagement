@@ -344,7 +344,7 @@ export default function RolesPage() {
                 justifyContent: 'space-between',
                 marginBottom: 8,
                 fontSize: 'var(--font-size-xs)',
-                fontWeight: 600,
+                fontWeight: 'var(--font-weight-semibold)',
                 color: 'var(--color-text-secondary)',
               }}
             >

@@ -279,7 +279,7 @@ export default function TemplatesPage() {
                 </div>
 
                 <div>
-                  <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600 }}>
+                  <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 'var(--font-weight-semibold)' }}>
                     {tpl.name}
                   </h3>
                   <span className={pageStyles.muted}>

@@ -63,6 +63,11 @@ export default function SpacesPage() {
   const taskDetailState = { from: location.pathname + location.search, fromLabel: 'Kembali' }
 
   const canManageProject = roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT
+  const [projectDetail, setProjectDetail] = useState(null)
+  const [projectMembers, setProjectMembers] = useState([])
+  const [membersModalOpen, setMembersModalOpen] = useState(false)
+  const [memberForm, setMemberForm] = useState({ user_id: '', membership_role: 'CONTRIBUTOR' })
+  const [savingMember, setSavingMember] = useState(false)
   const [tab, setTab] = useState('overview') // 'overview' | 'list' | 'board'
   const [search, setSearch] = useState('')
 
@@ -81,9 +86,10 @@ export default function SpacesPage() {
     code: '',
     project_type: WORK_MODE.PROJECT,
     start_date: '',
-    deadline: '',
+    end_date: '',
+    target_completion_percent: 100,
+    current_progress_percent: 0,
     status: PROJECT_STATUS.ACTIVE,
-    target: '',
   })
   const [savingProj, setSavingProj] = useState(false)
   // Langkah 2 (khusus project 🔁 Rutin): pilih template aktivitas
@@ -143,6 +149,31 @@ export default function SpacesPage() {
     return () => clearTimeout(id)
   }, [loadData])
 
+  const loadProjectDetail = useCallback(async () => {
+    if (!projectId) {
+      setProjectDetail(null)
+      setProjectMembers([])
+      return
+    }
+    try {
+      const detail = await projectService.getById(projectId)
+      setProjectDetail(detail || null)
+      if (canManageProject) {
+        const members = await projectService.listMembers(projectId)
+        setProjectMembers(Array.isArray(members) ? members : [])
+      } else {
+        setProjectMembers([])
+      }
+    } catch {
+      // detail gagal dimuat; list view tetap memakai data project yang ada
+    }
+  }, [projectId, canManageProject])
+
+  useEffect(() => {
+    const id = setTimeout(loadProjectDetail, 0)
+    return () => clearTimeout(id)
+  }, [loadProjectDetail])
+
   const changeBoardTaskStatus = async (task, nextStatus) => {
     if (!task || task.status === nextStatus) return
     if (!(ALLOWED_TASK_TRANSITIONS[task.status] || []).includes(nextStatus)) {
@@ -177,6 +208,10 @@ export default function SpacesPage() {
   const currentUnit = units.find((u) => u.id_unit === activeUnitId)
   const currentProject = projectId ? projects.find((p) => p.id === projectId) : null
   const isRoutineProject = currentProject ? isRoutinePattern(currentProject.project_type) : false
+  const myMembershipRole = projectDetail?.my_membership?.membership_role || null
+  const canAddTask = currentProject
+    ? canManageProject || myMembershipRole === 'CONTRIBUTOR'
+    : canManageProject
 
   const scopedProjects = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -225,6 +260,73 @@ export default function SpacesPage() {
     [scopedTasks],
   )
 
+  const loadMembers = async () => {
+    if (!currentProject?.id || !canManageProject) return
+    try {
+      const items = await projectService.listMembers(currentProject.id)
+      setProjectMembers(Array.isArray(items) ? items : [])
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal memuat anggota project')
+    }
+  }
+
+  useEffect(() => {
+    if (!membersModalOpen || !currentProject?.id || !canManageProject) return
+    let active = true
+    projectService
+      .listMembers(currentProject.id)
+      .then((items) => {
+        if (active) setProjectMembers(Array.isArray(items) ? items : [])
+      })
+      .catch((err) => {
+        if (active) toast.error(err.userMessage || 'Gagal memuat anggota project')
+      })
+    return () => {
+      active = false
+    }
+  }, [membersModalOpen, currentProject?.id, canManageProject, toast])
+
+  const handleAddMember = async (e) => {
+    e.preventDefault()
+    if (!currentProject?.id || !memberForm.user_id) return
+    setSavingMember(true)
+    try {
+      await projectService.addMember(currentProject.id, {
+        user_id: memberForm.user_id,
+        membership_role: memberForm.membership_role,
+      })
+      toast.success('Anggota project berhasil ditambahkan')
+      setMemberForm({ user_id: '', membership_role: 'CONTRIBUTOR' })
+      loadMembers()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal menambah anggota project')
+    } finally {
+      setSavingMember(false)
+    }
+  }
+
+  const handleChangeMemberRole = async (userId, membershipRole) => {
+    if (!currentProject?.id) return
+    try {
+      await projectService.updateMember(currentProject.id, userId, { membership_role: membershipRole })
+      toast.success('Role anggota diperbarui')
+      loadMembers()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal memperbarui role anggota')
+    }
+  }
+
+  const handleRemoveMember = async (userId) => {
+    if (!currentProject?.id) return
+    try {
+      await projectService.removeMember(currentProject.id, userId)
+      toast.success('Anggota project dihapus')
+      loadMembers()
+    } catch (err) {
+      toast.error(err.userMessage || 'Gagal menghapus anggota project')
+    }
+  }
+
   const handleOpenAddProject = () => {
     setProjForm({
       unit_id: activeUnitId || units[0]?.id_unit || '',
@@ -232,15 +334,26 @@ export default function SpacesPage() {
       code: '',
       project_type: WORK_MODE.PROJECT,
       start_date: '',
-      deadline: '',
+      end_date: '',
+      target_completion_percent: 100,
+      current_progress_percent: 0,
       status: PROJECT_STATUS.ACTIVE,
-      target: '',
     })
     setProjModalOpen(true)
   }
 
   const handleCreateProject = async (e) => {
     e.preventDefault()
+    const targetPercent = Number(projForm.target_completion_percent)
+    const progressPercent = Number(projForm.current_progress_percent)
+    if (!Number.isInteger(targetPercent) || targetPercent < 0 || targetPercent > 100) {
+      toast.error('Target penyelesaian harus bilangan bulat 0–100')
+      return
+    }
+    if (!Number.isInteger(progressPercent) || progressPercent < 0 || progressPercent > 100) {
+      toast.error('Progres saat ini harus bilangan bulat 0–100')
+      return
+    }
     setSavingProj(true)
     try {
       const created = await projectService.create({
@@ -249,9 +362,11 @@ export default function SpacesPage() {
         code: projForm.code.trim() || null,
         project_type: projForm.project_type,
         start_date: projForm.start_date || null,
-        deadline: projForm.project_type === WORK_MODE.ROUTINE ? null : projForm.deadline || null,
+        // Project Rutin boleh tanpa tanggal selesai.
+        end_date: projForm.end_date || null,
+        target_completion_percent: targetPercent,
+        current_progress_percent: progressPercent,
         status: projForm.status,
-        target: projForm.project_type === WORK_MODE.ROUTINE ? null : projForm.target.trim() || null,
       })
       toast.success('Proyek berhasil ditambahkan')
       setProjModalOpen(false)
@@ -352,10 +467,10 @@ export default function SpacesPage() {
   }
 
   return (
-    <div className={tsStyles.page}>
+    <div className={pageStyles.page}>
       {currentProject && (
         <Link
-          to="/projects"
+          to={activeUnitId ? `/spaces/${activeUnitId}` : '/spaces'}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -365,7 +480,7 @@ export default function SpacesPage() {
             width: 'fit-content',
           }}
         >
-          <ArrowLeft size={15} /> Kembali ke Proyek
+          <ArrowLeft size={15} /> Kembali ke Unit
         </Link>
       )}
 
@@ -387,14 +502,14 @@ export default function SpacesPage() {
       </div>
 
       {/* Space / Project Title Row */}
-      <div className={tsStyles.titleRow}>
+      <div className={pageStyles.pageHeader}>
         <div className={tsStyles.titleLeft}>
           <div className={tsStyles.titleIcon}>
             <Folder size={19} />
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <h1 className={tsStyles.title}>
+              <h1 className={pageStyles.pageTitle}>
                 {currentProject?.name || currentUnit?.nama_unit || 'Workspace'}
               </h1>
               {currentProject && (
@@ -404,15 +519,15 @@ export default function SpacesPage() {
                 </Badge>
               )}
             </div>
-            <span className={pageStyles.muted}>
+            <p className={pageStyles.pageSubtitle}>
               {currentProject
                 ? isRoutineProject
                   ? currentProject.start_date
                     ? `Kegiatan Rutin · mulai ${formatShortDate(String(currentProject.start_date))}`
                     : 'Kegiatan Rutin · berjalan terus-menerus'
-                  : `${WORK_MODE_LABELS[normalizePattern(currentProject.project_type)] || currentProject.project_type} · ${currentProject.target || 'Kelompok pekerjaan unit'}`
+                  : `${WORK_MODE_LABELS[normalizePattern(currentProject.project_type)] || currentProject.project_type} · Progres ${currentProject.current_progress_percent ?? 0}% / target ${currentProject.target_completion_percent ?? 100}%`
                 : 'Ringkasan proyek dan tugas dalam unit kerja'}
-            </span>
+            </p>
           </div>
         </div>
 
@@ -469,22 +584,29 @@ export default function SpacesPage() {
                 padding: '0 10px 0 30px',
                 borderRadius: 8,
                 border: '1px solid var(--color-divider)',
-                fontSize: 12,
-                backgroundColor: '#fff',
+                fontSize: 'var(--font-size-xs)',
+                backgroundColor: 'var(--color-surface)',
               }}
             />
           </div>
 
           {currentProject ? (
             <>
-              {isRoutineProject && (
+              {canManageProject && (
+                <Button size="sm" variant="ghost" onClick={() => setMembersModalOpen(true)}>
+                  Kelola Anggota
+                </Button>
+              )}
+              {isRoutineProject && canAddTask && (
                 <Button size="sm" variant="ghost" onClick={() => setTemplateProject(currentProject)}>
                   <Plus size={14} /> Dari Template
                 </Button>
               )}
-              <Button size="sm" onClick={handleOpenAddTask}>
-                <Plus size={14} /> Tambah Tugas
-              </Button>
+              {canAddTask && (
+                <Button size="sm" onClick={handleOpenAddTask}>
+                  <Plus size={14} /> Tambah Tugas
+                </Button>
+              )}
             </>
           ) : (
             canManageProject && (
@@ -507,9 +629,11 @@ export default function SpacesPage() {
             project={currentProject}
             tasks={scopedTasks}
             emptyAction={
-              <Button size="sm" onClick={() => setTemplateProject(currentProject)}>
-                <Plus size={14} /> Tambah dari Template
-              </Button>
+              canAddTask ? (
+                <Button size="sm" onClick={() => setTemplateProject(currentProject)}>
+                  <Plus size={14} /> Tambah dari Template
+                </Button>
+              ) : null
             }
           />
 
@@ -527,7 +651,11 @@ export default function SpacesPage() {
                 <div style={{ padding: 28 }}>
                   <EmptyState
                     title="Belum ada tugas di proyek ini"
-                    description="Klik tombol Tambah Tugas untuk membuat pekerjaan pertama."
+                    description={
+                      canAddTask
+                        ? 'Klik tombol Tambah Tugas untuk membuat pekerjaan pertama.'
+                        : 'Belum ada tugas yang dapat ditampilkan untuk proyek ini.'
+                    }
                   />
                 </div>
               ) : (
@@ -549,7 +677,7 @@ export default function SpacesPage() {
                           <Link
                             to={`/tasks/${t.id}`}
                             state={taskDetailState}
-                            style={{ fontWeight: 600, color: 'var(--color-text)' }}
+                            style={{ fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-text)' }}
                           >
                             {t.title}
                           </Link>
@@ -562,7 +690,7 @@ export default function SpacesPage() {
                                 style={{ width: `${t.progress_percent}%` }}
                               />
                             </div>
-                            <span style={{ fontSize: 12, fontWeight: 600, minWidth: 34 }}>
+                            <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-semibold)', minWidth: 34 }}>
                               {t.progress_percent}%
                             </span>
                           </div>
@@ -608,7 +736,7 @@ export default function SpacesPage() {
                         <td>
                           <Link
                             to={`/projects/${p.id}`}
-                            style={{ fontWeight: 600, color: 'var(--color-text)' }}
+                            style={{ fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-text)' }}
                           >
                             {p.name}
                           </Link>
@@ -626,14 +754,14 @@ export default function SpacesPage() {
                                   style={{ width: `${info.progress}%` }}
                                 />
                               </div>
-                              <span style={{ fontSize: 12, fontWeight: 600, minWidth: 34 }}>
+                              <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-semibold)', minWidth: 34 }}>
                                 {info.progress}%
                               </span>
                             </div>
                           )}
                         </td>
                         <td>{p.start_date ? formatShortDate(p.start_date) : '—'}</td>
-                        <td>{routine ? '—' : p.deadline ? formatShortDate(p.deadline) : '—'}</td>
+                        <td>{routine ? '-' : p.end_date ? formatShortDate(p.end_date) : '-'}</td>
                         <td>
                           <StatusBadge status={p.status} type="project" />
                         </td>
@@ -676,7 +804,7 @@ export default function SpacesPage() {
               return (
                 <div key={p.id}>
                   <div className={pageStyles.rowBetween}>
-                    <Link to={`/projects/${p.id}`} style={{ fontWeight: 700, fontSize: 14 }}>
+                    <Link to={`/projects/${p.id}`} style={{ fontWeight: 'var(--font-weight-bold)', fontSize: 'var(--font-size-md)' }}>
                       {currentUnit?.nama_unit || p.unit?.nama_unit} / {p.name}
                     </Link>
                     <StatusBadge status={p.status} type="project" />
@@ -692,7 +820,7 @@ export default function SpacesPage() {
                           <Link
                             to={`/tasks/${t.id}`}
                             state={taskDetailState}
-                            style={{ fontSize: 13, color: 'var(--color-text)', fontWeight: 500 }}
+                            style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text)', fontWeight: 'var(--font-weight-medium)' }}
                           >
                             {t.title}
                           </Link>
@@ -756,7 +884,7 @@ export default function SpacesPage() {
                     <Link
                       to={`/tasks/${t.id}`}
                       state={taskDetailState}
-                      style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}
+                      style={{ fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-text)' }}
                     >
                       {t.title}
                     </Link>
@@ -807,7 +935,7 @@ export default function SpacesPage() {
                 display: 'block',
                 marginBottom: 8,
                 fontSize: 'var(--font-size-xs)',
-                fontWeight: 600,
+                fontWeight: 'var(--font-weight-semibold)',
                 color: 'var(--color-text-secondary)',
               }}
             >
@@ -841,6 +969,7 @@ export default function SpacesPage() {
           />
           <Input
             label="Kode"
+            placeholder="Contoh: PRJ-IT-01"
             value={projForm.code}
             onChange={(e) => setProjForm((f) => ({ ...f, code: e.target.value }))}
           />
@@ -854,31 +983,39 @@ export default function SpacesPage() {
             value={projForm.start_date}
             onChange={(e) => setProjForm((f) => ({ ...f, start_date: e.target.value }))}
           />
-          {isRoutinePattern(projForm.project_type) ? (
-            <div>
-              <span
-                style={{
-                  display: 'block',
-                  marginBottom: 6,
-                  fontSize: 'var(--font-size-xs)',
-                  fontWeight: 600,
-                  color: 'var(--color-text-secondary)',
-                }}
-              >
-                Deadline
-              </span>
-              <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
-                🔁 Tanpa deadline — kegiatan rutin berjalan terus-menerus.
-              </p>
-            </div>
-          ) : (
-            <Input
-              label="Deadline"
-              type="date"
-              value={projForm.deadline}
-              onChange={(e) => setProjForm((f) => ({ ...f, deadline: e.target.value }))}
-            />
-          )}
+          <Input
+            label={
+              isRoutinePattern(projForm.project_type)
+                ? 'Tanggal Selesai (opsional)'
+                : 'Tanggal Selesai'
+            }
+            type="date"
+            value={projForm.end_date}
+            onChange={(e) => setProjForm((f) => ({ ...f, end_date: e.target.value }))}
+          />
+          <Input
+            label="Target Penyelesaian (%)"
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            value={projForm.target_completion_percent}
+            onChange={(e) =>
+              setProjForm((f) => ({ ...f, target_completion_percent: e.target.value }))
+            }
+            required
+          />
+          <Input
+            label="Progres Saat Ini (%)"
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            value={projForm.current_progress_percent}
+            onChange={(e) =>
+              setProjForm((f) => ({ ...f, current_progress_percent: e.target.value }))
+            }
+          />
           <Select
             label="Status"
             value={projForm.status}
@@ -890,15 +1027,6 @@ export default function SpacesPage() {
               </option>
             ))}
           </Select>
-          {!isRoutinePattern(projForm.project_type) && (
-            <div className={pageStyles.fullSpan}>
-              <Textarea
-                label="Target"
-                value={projForm.target}
-                onChange={(e) => setProjForm((f) => ({ ...f, target: e.target.value }))}
-              />
-            </div>
-          )}
         </form>
       </Modal>
 
@@ -991,6 +1119,107 @@ export default function SpacesPage() {
             />
           </div>
         </form>
+      </Modal>
+
+      {/* Kelola Anggota Project (Admin / Kepala Unit) */}
+      <Modal
+        open={membersModalOpen}
+        onClose={() => setMembersModalOpen(false)}
+        title="Kelola Anggota Project"
+        footer={
+          <Button variant="ghost" onClick={() => setMembersModalOpen(false)}>
+            Tutup
+          </Button>
+        }
+      >
+        <div className={pageStyles.stack}>
+          <p className={pageStyles.muted} style={{ margin: 0 }}>
+            Tambahkan Staff unit ini ke project agar dapat melihat dan mengerjakan task sesuai rolenya.
+          </p>
+
+          <form onSubmit={handleAddMember} className={pageStyles.formGrid}>
+            <Select
+              label="Staff"
+              value={memberForm.user_id}
+              onChange={(e) => setMemberForm((f) => ({ ...f, user_id: e.target.value }))}
+              required
+            >
+              <option value="">Pilih Staff</option>
+              {members
+                .filter((m) => {
+                  const inUnit = !currentProject?.unit_id || m.id_unit === currentProject.unit_id
+                  const role = m.role?.nama_role || m.role
+                  const isStaff = role === ROLES.STAFF
+                  const already = projectMembers.some((pm) => pm.user_id === m.id_nik)
+                  return inUnit && isStaff && !already
+                })
+                .map((m) => (
+                  <option key={m.id_nik} value={m.id_nik}>
+                    {m.nama_karyawan} ({m.id_nik})
+                  </option>
+                ))}
+            </Select>
+            <Select
+              label="Role Anggota"
+              value={memberForm.membership_role}
+              onChange={(e) => setMemberForm((f) => ({ ...f, membership_role: e.target.value }))}
+            >
+              <option value="CONTRIBUTOR">Contributor (bisa lihat & buat/update task)</option>
+              <option value="VIEWER">Viewer (hanya lihat)</option>
+            </Select>
+            <div className={pageStyles.fullSpan}>
+              <Button type="submit" loading={savingMember} disabled={!memberForm.user_id}>
+                Tambah Anggota
+              </Button>
+            </div>
+          </form>
+
+          <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-3)' }}>
+            <strong style={{ fontSize: 'var(--font-size-sm)' }}>Anggota saat ini</strong>
+            {projectMembers.length === 0 ? (
+              <p className={pageStyles.muted} style={{ marginTop: 8 }}>Belum ada anggota project.</p>
+            ) : (
+              <div className={pageStyles.stack} style={{ marginTop: 10 }}>
+                {projectMembers.map((pm) => (
+                  <div
+                    key={pm.id}
+                    className={pageStyles.rowBetween}
+                    style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-semibold)' }}>
+                        {pm.user?.nama_karyawan || pm.user_id}
+                      </div>
+                      <div className={pageStyles.muted}>
+                        {pm.user?.id_nik || pm.user_id} · {pm.membership_role === 'CONTRIBUTOR' ? 'Contributor' : 'Viewer'}
+                      </div>
+                    </div>
+                    <div className={pageStyles.rowGap}>
+                      <select
+                        value={pm.membership_role}
+                        onChange={(e) => handleChangeMemberRole(pm.user_id, e.target.value)}
+                        style={{
+                          height: 30,
+                          borderRadius: 8,
+                          border: '1px solid var(--color-divider)',
+                          padding: '0 8px',
+                          fontSize: 'var(--font-size-xs)',
+                        }}
+                        aria-label={`Role ${pm.user?.nama_karyawan || pm.user_id}`}
+                      >
+                        <option value="CONTRIBUTOR">Contributor</option>
+                        <option value="VIEWER">Viewer</option>
+                      </select>
+                      <Button size="sm" variant="ghost" onClick={() => handleRemoveMember(pm.user_id)}>
+                        Hapus
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </Modal>
 
       {/* Langkah 2 (khusus project 🔁): pilih aktivitas dari template */}

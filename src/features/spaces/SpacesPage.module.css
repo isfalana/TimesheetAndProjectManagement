@@ -1,5 +1,5 @@
 .overviewCard {
-  background-color: #ffffff;
+  background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
@@ -15,10 +15,10 @@
 
 .overviewTable th {
   padding: 12px 14px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
   color: var(--color-text-secondary);
-  background-color: #fafafa;
+  background-color: var(--color-background);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
 }
@@ -26,7 +26,7 @@
 .overviewTable td {
   padding: 12px 14px;
   border-bottom: 1px solid var(--color-border);
-  font-size: 13px;
+  font-size: var(--font-size-sm);
   vertical-align: middle;
 }
 
@@ -35,7 +35,7 @@
 }
 
 .overviewTable tbody tr:hover {
-  background-color: rgba(108, 63, 153, 0.025);
+  background-color: var(--color-primary-wash);
 }
 
 .pillTrack {
@@ -48,7 +48,7 @@
 .pillBar {
   flex: 1;
   height: 18px;
-  background-color: #ebeef2;
+  background-color: var(--color-neutral-light);
   border-radius: 999px;
   overflow: hidden;
 }
@@ -61,7 +61,7 @@
 }
 
 .treeBox {
-  background-color: #ffffff;
+  background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: var(--space-4);
@@ -81,7 +81,7 @@
 
 /* ============ Tab Aktivitas (project 🔁 Rutin, B3) ============ */
 .activityCard {
-  background-color: #ffffff;
+  background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
@@ -96,7 +96,7 @@
   flex-wrap: wrap;
   padding: 14px 16px;
   border-bottom: 1px solid var(--color-border);
-  background-color: #fafafa;
+  background-color: var(--color-background);
 }
 
 .activityHead > div {
@@ -141,7 +141,7 @@
 }
 
 .activityRow:hover {
-  background-color: rgba(108, 63, 153, 0.025);
+  background-color: var(--color-primary-wash);
 }
 
 .activityDot {
@@ -170,8 +170,8 @@
 }
 
 .activityTitle {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
   color: var(--color-text);
   text-decoration: none;
 }
@@ -193,7 +193,7 @@
   align-items: center;
   gap: 4px;
   font-size: var(--font-size-xs);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-primary);
   text-decoration: none;
   white-space: nowrap;
@@ -211,7 +211,7 @@
   flex-wrap: wrap;
   padding: 14px 16px;
   border-top: 1px solid var(--color-border);
-  background-color: #fafafa;
+  background-color: var(--color-background);
 }
 
 .activityCompletion {
@@ -226,7 +226,7 @@
   flex: 1;
   max-width: 220px;
   height: 8px;
-  background-color: #ebeef2;
+  background-color: var(--color-neutral-light);
   border-radius: 999px;
   overflow: hidden;
 }

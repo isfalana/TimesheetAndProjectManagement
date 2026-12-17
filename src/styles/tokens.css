@@ -19,17 +19,24 @@
   /* --- Semantic / status --- */
   --color-success: #16a34a;
   --color-warning: #f59e0b;
+  --color-warning-strong: #b45309;
   --color-error: #dc2626;
+  --color-error-hover: #b91c1c;
   --color-info: #2563eb;
 
   /* --- Text --- */
   --color-text: #333333;
   --color-text-secondary: #757575;
+  --color-text-tertiary: #9ca3af;
   --color-text-inverse: #ffffff;
 
   /* --- State & ClickUp-style tints --- */
   --color-primary-hover: #5b3485;
   --color-primary-light: rgba(108, 63, 153, 0.09);
+  --color-primary-outline: rgba(108, 63, 153, 0.25);
+  --color-primary-soft: rgba(108, 63, 153, 0.05);
+  --color-primary-wash: rgba(108, 63, 153, 0.03);
+  --color-primary-selected: rgba(108, 63, 153, 0.16);
   --color-primary-tint: #f4effa;
   --color-secondary-light: rgba(167, 144, 196, 0.18);
   --color-success-light: rgba(22, 163, 74, 0.12);
@@ -37,8 +44,12 @@
   --color-error-light: rgba(220, 38, 38, 0.1);
   --color-info-light: rgba(37, 99, 235, 0.12);
   --color-neutral-light: #f3f4f6;
+  --color-neutral: #6b7280;
+  --color-neutral-hover: #4b5563;
   --color-sidebar-hover: rgba(255, 255, 255, 0.08);
   --color-sidebar-active: rgba(167, 144, 196, 0.24);
+  --color-sidebar-accent: #c4a7e7;
+  --color-overlay: rgba(30, 30, 47, 0.5);
 
   /* --- Typography (Clear Sans / Inter) --- */
   --font-family: "Inter", "Clear Sans", -apple-system, BlinkMacSystemFont,
@@ -50,7 +61,10 @@
   --font-size-xl: 1.125rem;  /* 18px - H3 */
   --font-size-2xl: 1.25rem;  /* 20px - H2 */
   --font-size-3xl: 1.5rem;   /* 24px - H1 */
+  --font-size-3xs: 0.625rem; /* 10px - Micro */
+  --font-size-2xs: 0.6875rem; /* 11px - Micro */
   --font-size-metric: 2.125rem;
+  --font-size-metric-sm: 1.375rem;
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
