@@ -468,21 +468,29 @@ export default function SpacesPage() {
 
   return (
     <div className={pageStyles.page}>
-      {currentProject && (
-        <Link
-          to={activeUnitId ? `/spaces/${activeUnitId}` : '/spaces'}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            fontSize: 'var(--font-size-sm)',
-            marginBottom: 8,
-            width: 'fit-content',
-          }}
-        >
-          <ArrowLeft size={15} /> Kembali ke Unit
-        </Link>
-      )}
+      {currentProject && (() => {
+        const backTo =
+          location.state?.from ||
+          (activeUnitId ? `/spaces/${activeUnitId}` : '/projects')
+        const backLabel =
+          location.state?.fromLabel ||
+          (activeUnitId ? 'Kembali ke Unit' : 'Kembali ke Daftar Proyek')
+        return (
+          <Link
+            to={backTo}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 'var(--font-size-sm)',
+              marginBottom: 8,
+              width: 'fit-content',
+            }}
+          >
+            <ArrowLeft size={15} /> {backLabel}
+          </Link>
+        )
+      })()}
 
       {/* Breadcrumb matching Pages 3, 4, 7 */}
       <div className={tsStyles.breadcrumb}>
@@ -736,6 +744,7 @@ export default function SpacesPage() {
                         <td>
                           <Link
                             to={`/projects/${p.id}`}
+                            state={{ from: location.pathname + location.search, fromLabel: 'Kembali' }}
                             style={{ fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-text)' }}
                           >
                             {p.name}
@@ -804,7 +813,7 @@ export default function SpacesPage() {
               return (
                 <div key={p.id}>
                   <div className={pageStyles.rowBetween}>
-                    <Link to={`/projects/${p.id}`} style={{ fontWeight: 'var(--font-weight-bold)', fontSize: 'var(--font-size-md)' }}>
+                    <Link to={`/projects/${p.id}`} state={{ from: location.pathname + location.search, fromLabel: 'Kembali' }} style={{ fontWeight: 'var(--font-weight-bold)', fontSize: 'var(--font-size-md)' }}>
                       {currentUnit?.nama_unit || p.unit?.nama_unit} / {p.name}
                     </Link>
                     <StatusBadge status={p.status} type="project" />

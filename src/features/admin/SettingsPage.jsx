@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Save } from 'lucide-react'
-import { settingService, workspaceService } from '@/services/api'
-import { PERMISSION_LABELS } from '@/constants/permissions'
-import { ROLE_LABELS } from '@/constants/roles'
+import { settingService } from '@/services/api'
 import { AlertBanner, LoadingSpinner, useToast } from '@/components/feedback'
-import { Badge, Button, Card, Input } from '@/components/ui'
+import { Button, Card, Input } from '@/components/ui'
 import pageStyles from '@/styles/page.module.css'
 
 export default function SettingsPage() {
@@ -13,29 +11,20 @@ export default function SettingsPage() {
   const [error, setError] = useState('')
   const [savingPolicy, setSavingPolicy] = useState(false)
 
-  const [workspaces, setWorkspaces] = useState([])
   const [policy, setPolicy] = useState({
     standard_daily_minutes: 480,
     max_daily_minutes: 1440,
     warn_over_minutes: 480,
     allow_future_worklog_days: 0,
   })
-  const [rolePerms, setRolePerms] = useState({})
 
   const loadSettings = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const [settingsMap, wsList] = await Promise.all([
-        settingService.getAll(),
-        workspaceService.list(),
-      ])
-      setWorkspaces(wsList || [])
+      const settingsMap = await settingService.getAll()
       if (settingsMap?.work_hours_policy?.value) {
         setPolicy(settingsMap.work_hours_policy.value)
-      }
-      if (settingsMap?.role_permissions?.value) {
-        setRolePerms(settingsMap.role_permissions.value)
       }
     } catch (err) {
       setError(err.userMessage || 'Gagal memuat pengaturan sistem')
@@ -76,7 +65,7 @@ export default function SettingsPage() {
         <div>
           <h1 className={pageStyles.pageTitle}>Pengaturan Sistem</h1>
           <p className={pageStyles.pageSubtitle}>
-            Konfigurasi validasi jam kerja harian, workspace organisasi, dan matriks hak akses.
+            Konfigurasi validasi jam kerja harian untuk pengisian worklog.
           </p>
         </div>
       </div>
@@ -138,48 +127,6 @@ export default function SettingsPage() {
             </div>
           </form>
         </Card>
-
-        <div className={pageStyles.stack}>
-          <Card title="Workspace Organisasi">
-            <div className={pageStyles.stack}>
-              {workspaces.map((ws) => (
-                <div
-                  key={ws.id}
-                  style={{
-                    padding: 'var(--space-3)',
-                    borderRadius: 'var(--radius-md)',
-                    backgroundColor: 'var(--color-background)',
-                  }}
-                >
-                  <div className={pageStyles.rowBetween}>
-                    <strong>{ws.name}</strong>
-                    <Badge tone="primary" soft>{ws.code}</Badge>
-                  </div>
-                  <p className={pageStyles.muted}>{ws.description}</p>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          <Card title="Matriks Hak Akses Role" subtitle="Ringkasan hak akses tiap role">
-            <div className={pageStyles.stack}>
-              {Object.entries(rolePerms).map(([roleKey, perms]) => (
-                <div key={roleKey}>
-                  <strong style={{ display: 'block', marginBottom: 6 }}>
-                    {ROLE_LABELS[roleKey] || roleKey.replaceAll('_', ' ')}
-                  </strong>
-                  <div className={pageStyles.rowGap} style={{ flexWrap: 'wrap' }}>
-                    {(Array.isArray(perms) ? perms : []).map((perm) => (
-                      <Badge key={perm} tone="neutral" soft>
-                        {PERMISSION_LABELS[perm] || perm.replace(/[:_]/g, ' ')}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-        </div>
       </div>
     </div>
   )

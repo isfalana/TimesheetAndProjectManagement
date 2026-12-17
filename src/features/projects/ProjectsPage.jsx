@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Edit2, FolderPlus, Search, Trash2 } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLES } from '@/constants/roles'
@@ -50,6 +50,7 @@ function parsePercent(value) {
 
 export default function ProjectsPage() {
   const { user, roleName } = useAuth()
+  const location = useLocation()
   const toast = useToast()
   const canManage = roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT
 
@@ -482,6 +483,10 @@ export default function ProjectsPage() {
                   >
                     <Link
                       to={`/projects/${p.id}`}
+                      state={{
+                        from: location.pathname + location.search,
+                        fromLabel: 'Kembali ke Daftar Proyek',
+                      }}
                       style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-semibold)' }}
                     >
                       Buka Ruang Proyek &gt;&gt;

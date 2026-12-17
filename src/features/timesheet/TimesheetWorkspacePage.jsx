@@ -516,7 +516,7 @@ export default function TimesheetWorkspacePage() {
 
                 {/* Daily Total Footer Row matching Pages 9 & 11 */}
                 <tr className={styles.totalRow}>
-                  <td colSpan={2}>∑ Total Harian</td>
+                  <td colSpan={2}>Total Harian</td>
                   {weekDays.map((d) => (
                     <td key={d.iso}>
                       {dailyTotals.byDay[d.iso] > 0

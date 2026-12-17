@@ -49,10 +49,17 @@
 .railNav {
   flex: 1;
   width: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.railNav::-webkit-scrollbar {
+  display: none;
 }
 
 .railItem {
@@ -70,6 +77,14 @@
   text-decoration: none;
   transition: background-color var(--transition-fast), color var(--transition-fast);
   position: relative;
+  flex-shrink: 0;
+}
+
+.railItem span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.15;
 }
 
 .railItem:hover {
@@ -91,40 +106,55 @@
   padding-top: 8px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   width: 100%;
+  flex-shrink: 0;
+}
+
+.moreWrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .moreMenu {
-  position: fixed;
-  left: calc(var(--rail-width) + 8px);
-  top: 0;
-  width: 220px;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  padding: 6px;
-  z-index: calc(var(--z-sticky) + 10);
+  width: 100%;
+  max-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-
-.moreItem {
-  display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: var(--radius-md);
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  text-decoration: none;
+  gap: 6px;
+  padding: 0;
+  opacity: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transform: translateY(-6px);
+  transition:
+    max-height 240ms ease,
+    opacity 180ms ease,
+    transform 180ms ease,
+    visibility 0s linear 180ms;
 }
 
-.moreItem:hover {
-  background-color: var(--color-primary-tint);
-  color: var(--color-primary);
-  text-decoration: none;
+.moreMenuOpen {
+  max-height: 260px;
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition-delay: 0s;
+}
+
+.moreItem span {
+  display: -webkit-box;
+  width: 52px;
+  max-width: 52px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: normal;
+  line-height: 1.15;
+  text-align: center;
 }
 
 /* 2. Secondary Spaces / Hierarchy Sidebar */
@@ -294,13 +324,6 @@
   background-color: var(--color-neutral-light);
   color: var(--color-text);
   text-decoration: none;
-}
-
-.spacesFooter {
-  padding: 10px 12px;
-  border-top: 1px solid var(--color-border);
-  font-size: var(--font-size-xs);
-  color: var(--color-text-secondary);
 }
 
 /* 3. Main Area + Topbar */
@@ -744,6 +767,9 @@
     flex-direction: row;
     justify-content: space-around;
     gap: 2px;
+    min-height: auto;
+    overflow: visible;
+    scrollbar-width: auto;
   }
 
   .railItem {
@@ -760,12 +786,60 @@
     flex-direction: row;
   }
 
+  .moreWrap {
+    width: auto;
+    flex-direction: row;
+  }
+
   .moreMenu {
-    left: 8px;
+    position: fixed;
+    top: auto;
+    left: auto;
     right: 8px;
     bottom: 72px;
-    top: auto !important;
+    width: 220px;
+    max-height: 0;
+    padding: 0;
+    gap: 2px;
+    border: 0 solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+    box-shadow: none;
+    z-index: calc(var(--z-sticky) + 10);
+    transform: translateY(8px);
+    transform-origin: bottom right;
+  }
+
+  .moreMenuOpen {
+    max-height: min(260px, calc(100vh - 88px));
+    padding: 6px;
+    border-width: 1px;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .moreItem {
+    width: 100%;
+    min-width: 0;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+  }
+
+  .moreItem span {
+    display: block;
     width: auto;
+    max-width: none;
+    overflow: visible;
+    text-align: left;
+  }
+
+  .moreItem.railItemActive {
+    background-color: var(--color-primary-tint);
+    color: var(--color-primary);
   }
 
   .spacesSidebar {
