@@ -50,8 +50,17 @@ export function Table({ columns, data, rowKey = 'id', onRowClick }) {
 }
 
 export function Pagination({ meta, onPageChange }) {
-  if (!meta || meta.total_pages <= 1) return null
-  const { page, total_pages, total } = meta
+  const pagination = meta?.pagination || meta
+  if (!pagination) return null
+
+  const total = Number(pagination.total)
+  const limit = Number(pagination.limit)
+  const total_pages = Number(
+    pagination.total_pages ?? (limit > 0 ? Math.ceil(total / limit) : 1),
+  )
+  if (!Number.isFinite(total_pages) || total_pages <= 1) return null
+
+  const page = Number(pagination.page) || 1
 
   return (
     <div className={styles.pagination}>

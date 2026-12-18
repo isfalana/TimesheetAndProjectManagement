@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { Edit2, Play, Plus, Trash2 } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowLeft, Edit2, Play, Plus, Trash2 } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLES } from '@/constants/roles'
 import {
@@ -240,6 +240,21 @@ export default function TemplatesPage() {
 
   return (
     <div className={pageStyles.page}>
+      {roleName === ROLES.ADMIN && (
+        <Link
+          to="/master"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 'var(--font-size-sm)',
+            marginBottom: 8,
+            width: 'fit-content',
+          }}
+        >
+          <ArrowLeft size={15} /> Kembali ke Master Data
+        </Link>
+      )}
       <div className={pageStyles.pageHeader}>
         <div>
           <h1 className={pageStyles.pageTitle}>Template Aktivitas Rutin</h1>
@@ -266,60 +281,70 @@ export default function TemplatesPage() {
         />
       ) : (
         <div className={pageStyles.grid3}>
-          {templates.map((tpl) => (
-            <Card key={tpl.id}>
-              <div className={pageStyles.stack}>
-                <div className={pageStyles.rowBetween}>
-                  <Badge tone="primary" soft>
-                    {TEMPLATE_FREQUENCY_LABELS[tpl.frequency] || tpl.frequency}
-                  </Badge>
-                  <Badge tone={tpl.unit_id ? 'info' : 'secondary'} soft>
-                    {tpl.unit?.nama_unit || 'Semua Unit'}
-                  </Badge>
-                </div>
+          {templates.map((tpl) => {
+            const canManageTemplate =
+              roleName === ROLES.ADMIN || tpl.unit_id === user?.id_unit
+            return (
+              <Card key={tpl.id}>
+                <div className={pageStyles.stack}>
+                  <div className={pageStyles.rowBetween}>
+                    <Badge tone="primary" soft>
+                      {TEMPLATE_FREQUENCY_LABELS[tpl.frequency] || tpl.frequency}
+                    </Badge>
+                    <Badge tone={tpl.unit_id ? 'info' : 'secondary'} soft>
+                      {tpl.unit?.nama_unit || 'Semua Unit'}
+                    </Badge>
+                  </div>
 
-                <div>
-                  <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 'var(--font-weight-semibold)' }}>
-                    {tpl.name}
-                  </h3>
-                  <span className={pageStyles.muted}>
-                    Estimasi default: {formatMinutes(tpl.default_duration_minutes)}
-                  </span>
-                </div>
+                  <div>
+                    <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 'var(--font-weight-semibold)' }}>
+                      {tpl.name}
+                    </h3>
+                    <span className={pageStyles.muted}>
+                      Estimasi default: {formatMinutes(tpl.default_duration_minutes)}
+                    </span>
+                  </div>
 
-                {tpl.description && (
-                  <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-                    {tpl.description}
-                  </p>
-                )}
-
-                <div
-                  className={pageStyles.rowBetween}
-                  style={{ borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-3)' }}
-                >
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => openUseTemplate(tpl)}
-                    disabled={projectsForTemplate(tpl, projects).length === 0}
-                  >
-                    <Play size={14} /> Pakai Template
-                  </Button>
-
-                  {canManage && (
-                    <div className={pageStyles.rowGap}>
-                      <Button size="sm" variant="ghost" onClick={() => openEdit(tpl)}>
-                        <Edit2 size={14} />
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(tpl)}>
-                        <Trash2 size={14} style={{ color: 'var(--color-error)' }} />
-                      </Button>
-                    </div>
+                  {tpl.description && (
+                    <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
+                      {tpl.description}
+                    </p>
                   )}
+
+                  <div
+                    className={pageStyles.rowBetween}
+                    style={{ borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-3)' }}
+                  >
+                    {(roleName === ROLES.ADMIN || !tpl.unit_id || tpl.unit_id === user?.id_unit) ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => openUseTemplate(tpl)}
+                        disabled={projectsForTemplate(tpl, projects).length === 0}
+                      >
+                        <Play size={14} /> Pakai Template
+                      </Button>
+                    ) : (
+                      <span className={pageStyles.muted} style={{ fontSize: 'var(--font-size-xs)' }}>
+                        Template unit lain
+                      </span>
+                    )}
+
+                    {canManage && canManageTemplate && (
+                      <div className={pageStyles.rowGap}>
+                        <Button size="sm" variant="ghost" onClick={() => openEdit(tpl)}>
+                          <Edit2 size={14} />
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(tpl)}>
+                          <Trash2 size={14} style={{ color: 'var(--color-error)' }} />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            )
+          })}
         </div>
       )}
 

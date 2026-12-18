@@ -223,16 +223,15 @@ export default function DashboardPage() {
             <div className={styles.tallCard}>
               <div className={styles.tallHeader}>
                 <span>Total Tugas</span>
-                <Link to="/tasks" style={{ fontSize: 'var(--font-size-xs)' }}>
-                  Detail &gt;&gt;
-                </Link>
               </div>
               <div>
                 <div className={styles.tallMetric}>{totals.total_tasks ?? 0}</div>
                 <span className={pageStyles.muted}>
-                  Menunggu persetujuan: {totals.pending_approval_tasks ?? 0} · Terlambat:{' '}
-                  {totals.overdue_tasks ?? 0}
+                  Menunggu persetujuan: {totals.pending_approval_tasks ?? 0} ? Terlambat: {totals.overdue_tasks ?? 0}
                 </span>
+                <div className={pageStyles.muted} style={{ marginTop: 4 }}>
+                  Worklog perlu diperiksa: <strong>{totals.pending_review_worklogs ?? 0}</strong>
+                </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div className={pageStyles.rowBetween}>

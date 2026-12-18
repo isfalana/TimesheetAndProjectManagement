@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Edit2, Info, Plus, Search } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft, Edit2, Info, Plus, Search } from 'lucide-react'
 import { workspaceService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
 import { Badge, Button, Input, Modal, Table, Textarea } from '@/components/ui'
@@ -170,6 +171,19 @@ export default function WorkspacesPage() {
 
   return (
     <div className={pageStyles.page}>
+      <Link
+        to="/master"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          fontSize: 'var(--font-size-sm)',
+          marginBottom: 8,
+          width: 'fit-content',
+        }}
+      >
+        <ArrowLeft size={15} /> Kembali ke Master Data
+      </Link>
       <div className={pageStyles.pageHeader}>
         <div>
           <h1 className={pageStyles.pageTitle}>Daftar Workspace</h1>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Edit2, Info, Plus, Search, ShieldCheck, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { AlertTriangle, ArrowLeft, Edit2, Info, Plus, Search, ShieldCheck, Trash2 } from 'lucide-react'
 import {
   groupPermissionsByCatalog,
   PERMISSION_LABELS,
@@ -10,6 +11,7 @@ import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/
 import {
   Badge,
   Button,
+  Card,
   ConfirmDialog,
   Input,
   Modal,
@@ -224,6 +226,19 @@ export default function RolesPage() {
 
   return (
     <div className={pageStyles.page}>
+      <Link
+        to="/master"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          fontSize: 'var(--font-size-sm)',
+          marginBottom: 8,
+          width: 'fit-content',
+        }}
+      >
+        <ArrowLeft size={15} /> Kembali ke Master Data
+      </Link>
       <div className={pageStyles.pageHeader}>
         <div>
           <h1 className={pageStyles.pageTitle}>Daftar Role</h1>
@@ -268,6 +283,27 @@ export default function RolesPage() {
         <>
           <Table columns={columns} data={roles} rowKey="id_role" />
           <Pagination meta={meta} onPageChange={(page) => setFilters((f) => ({ ...f, page }))} />
+
+          <Card title="Matriks Hak Akses Role" subtitle="Ringkasan hak akses tiap role">
+            <div className={pageStyles.stack}>
+              {roles.map((r) => {
+                const perms = Array.isArray(r.izin_akses) ? r.izin_akses : []
+                return (
+                  <div key={r.id_role}>
+                    <strong style={{ display: 'block', marginBottom: 6 }}>{r.nama_role}</strong>
+                    <div className={pageStyles.rowGap} style={{ flexWrap: 'wrap' }}>
+                      {perms.map((perm) => (
+                        <Badge key={perm} tone="neutral" soft>
+                          {PERMISSION_LABELS[perm] || perm.replace(/[:_]/g, ' ')}
+                        </Badge>
+                      ))}
+                      {perms.length === 0 && <span className={pageStyles.muted}>Belum ada hak akses.</span>}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </Card>
         </>
       )}
 

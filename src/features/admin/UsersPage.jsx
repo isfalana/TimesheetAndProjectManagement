@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Edit2, KeyRound, Plus, Search } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft, Edit2, KeyRound, Plus, Search } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLE_LABELS, ROLES } from '@/constants/roles'
 import { formatDateTime } from '@/lib/format'
@@ -235,6 +236,21 @@ export default function UsersPage() {
 
   return (
     <div className={pageStyles.page}>
+      {isAdmin && (
+        <Link
+          to="/master"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 'var(--font-size-sm)',
+            marginBottom: 8,
+            width: 'fit-content',
+          }}
+        >
+          <ArrowLeft size={15} /> Kembali ke Master Data
+        </Link>
+      )}
       <div className={pageStyles.pageHeader}>
         <div>
           <h1 className={pageStyles.pageTitle}>

@@ -3,7 +3,6 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   BarChart3,
   Bell,
-  CheckSquare,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
@@ -82,12 +81,15 @@ export default function AppLayout() {
     from: location.pathname + location.search,
     fromLabel: 'Kembali',
   }
+  const projectDetailState = {
+    from: location.pathname + location.search,
+    fromLabel: 'Kembali',
+  }
 
   const [spacesOpen, setSpacesOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(false)
   const [mobileSpacesOpen, setMobileSpacesOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
-  const [moreTop, setMoreTop] = useState(0)
   const moreButtonRef = useRef(null)
   const moreMenuRef = useRef(null)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -478,20 +480,94 @@ export default function AppLayout() {
             </NavLink>
           )}
 
-          <button
-            ref={moreButtonRef}
-            type="button"
-            className={styles.railItem}
-            onClick={() => {
-              if (!moreOpen && moreButtonRef.current) {
-                setMoreTop(moreButtonRef.current.getBoundingClientRect().top)
-              }
-              setMoreOpen((o) => !o)
-            }}
-          >
-            <MoreHorizontal size={18} />
-            <span>Lainnya</span>
-          </button>
+          <div className={styles.moreWrap}>
+            <div
+              id="sidebar-more-menu"
+              ref={moreMenuRef}
+              className={[
+                styles.moreMenu,
+                moreOpen ? styles.moreMenuOpen : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-hidden={!moreOpen}
+            >
+              <Link
+                to="/templates"
+                className={[
+                  styles.railItem,
+                  styles.moreItem,
+                  location.pathname === '/templates' ? styles.railItemActive : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onClick={() => setMoreOpen(false)}
+                tabIndex={moreOpen ? 0 : -1}
+              >
+                <LayoutTemplate size={18} />
+                <span>Template Aktivitas</span>
+              </Link>
+              {roleName === ROLES.ADMIN && (
+                <>
+                  <Link
+                    to="/master"
+                    className={[
+                      styles.railItem,
+                      styles.moreItem,
+                      location.pathname.startsWith('/master') ||
+                      ['/users', '/units', '/roles', '/workspaces'].some(
+                        (p) => location.pathname === p || location.pathname.startsWith(p + '/'),
+                      )
+                        ? styles.railItemActive
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    onClick={() => setMoreOpen(false)}
+                    tabIndex={moreOpen ? 0 : -1}
+                  >
+                    <Database size={18} />
+                    <span>Master Data</span>
+                  </Link>
+                  <Link
+                    to="/settings"
+                    className={[
+                      styles.railItem,
+                      styles.moreItem,
+                      location.pathname === '/settings' ? styles.railItemActive : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    onClick={() => setMoreOpen(false)}
+                    tabIndex={moreOpen ? 0 : -1}
+                  >
+                    <Settings size={18} />
+                    <span>Pengaturan Sistem</span>
+                  </Link>
+                </>
+              )}
+            </div>
+            <button
+              ref={moreButtonRef}
+              type="button"
+              className={[
+                styles.railItem,
+                moreOpen || ['/templates', '/master', '/users', '/units', '/roles', '/workspaces', '/settings'].some(
+                  (p) => location.pathname === p || location.pathname.startsWith(p + '/'),
+                )
+                  ? styles.railItemActive
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-expanded={moreOpen}
+              aria-controls="sidebar-more-menu"
+              onClick={() => setMoreOpen((o) => !o)}
+            >
+              <MoreHorizontal size={18} />
+              <span>Lainnya</span>
+            </button>
+          </div>
         </nav>
 
         <div className={styles.railBottom}>
@@ -506,38 +582,6 @@ export default function AppLayout() {
           </button>
         </div>
       </aside>
-
-      {moreOpen && (
-        <div
-          ref={moreMenuRef}
-          className={styles.moreMenu}
-          style={{ top: moreTop }}
-        >
-          <Link to="/tasks" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
-            <CheckSquare size={15} /> Semua Tugas
-          </Link>
-          {roleName !== ROLES.ADMIN && (
-            <Link to="/templates" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
-              <LayoutTemplate size={15} /> Template Aktivitas
-            </Link>
-          )}
-          {roleName === ROLES.ADMIN && (
-            <Link
-              to="/master"
-              className={styles.moreItem}
-              onClick={() => setMoreOpen(false)}
-            >
-              <Database size={15} /> Master Data
-            </Link>
-          )}
-
-          {roleName === ROLES.ADMIN && (
-            <Link to="/settings" className={styles.moreItem} onClick={() => setMoreOpen(false)}>
-              <Settings size={15} /> Pengaturan Sistem
-            </Link>
-          )}
-        </div>
-      )}
 
       {/* 2. Secondary Light Spaces & Hierarchy Sidebar */}
       {(spacesOpen || mobileSpacesOpen) && (
@@ -656,6 +700,7 @@ export default function AppLayout() {
                                 </button>
                                 <Link
                                   to={`/projects/${proj.id}`}
+                                  state={projectDetailState}
                                   onClick={() => setMobileSpacesOpen(false)}
                                   style={{
                                     display: 'flex',
@@ -711,11 +756,6 @@ export default function AppLayout() {
             </div>
           </div>
 
-          <div className={styles.spacesFooter}>
-            <Link to="/templates" style={{ color: 'inherit', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <LayoutTemplate size={14} /> Template Aktivitas
-            </Link>
-          </div>
         </aside>
       )}
 
@@ -775,7 +815,11 @@ export default function AppLayout() {
                       key={item.id}
                       to={item.to}
                       state={
-                        item.to.startsWith('/tasks/') ? taskDetailState : undefined
+                        item.to.startsWith('/tasks/')
+                          ? taskDetailState
+                          : item.to.startsWith('/projects/')
+                            ? projectDetailState
+                            : undefined
                       }
                       className={styles.searchItem}
                       onClick={() => {

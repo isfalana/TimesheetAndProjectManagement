@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
-import { Building2, Edit2, Plus } from 'lucide-react'
+import { Link, useOutletContext } from 'react-router-dom'
+import { ArrowLeft, Building2, Edit2, Plus } from 'lucide-react'
 import { unitService, userService, workspaceService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
 import {
@@ -160,6 +160,19 @@ export default function UnitsPage() {
 
   return (
     <div className={pageStyles.page}>
+      <Link
+        to="/master"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          fontSize: 'var(--font-size-sm)',
+          marginBottom: 8,
+          width: 'fit-content',
+        }}
+      >
+        <ArrowLeft size={15} /> Kembali ke Master Data
+      </Link>
       <div className={pageStyles.pageHeader}>
         <div>
           <h1 className={pageStyles.pageTitle}>Daftar Unit</h1>

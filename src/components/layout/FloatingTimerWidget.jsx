@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   Clock,
   ExternalLink,
@@ -37,6 +37,7 @@ export default function FloatingTimerWidget() {
 }
 
 function FloatingTimerContent() {
+  const location = useLocation()
   const {
     timer,
     elapsedSeconds,
@@ -64,6 +65,16 @@ function FloatingTimerContent() {
   })
 
   const activeTaskId = timer?.taskId || null
+  const taskDetailState = {
+    from:
+      location.pathname === `/tasks/${activeTaskId}`
+        ? '/timesheet'
+        : location.pathname + location.search,
+    fromLabel:
+      location.pathname === `/tasks/${activeTaskId}`
+        ? 'Kembali ke Timesheet'
+        : 'Kembali',
+  }
 
   useEffect(() => {
     if (!activeTaskId) return undefined
@@ -409,6 +420,7 @@ function FloatingTimerContent() {
               <div className={`${pageStyles.fullSpan} ${pageStyles.rowBetween}`}>
                 <Link
                   to={`/tasks/${timer.taskId}`}
+                  state={taskDetailState}
                   onClick={minimizeTimer}
                   style={{ fontSize: 'var(--font-size-sm)', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                 >
@@ -480,7 +492,12 @@ function FloatingTimerContent() {
 
       <div className={styles.compactBody}>
         <div>
-          <Link to={`/tasks/${timer.taskId}`} className={styles.taskName} style={{ display: 'block' }}>
+          <Link
+            to={`/tasks/${timer.taskId}`}
+            state={taskDetailState}
+            className={styles.taskName}
+            style={{ display: 'block' }}
+          >
             {timer.taskTitle}
           </Link>
           <span className={styles.projectName}>
