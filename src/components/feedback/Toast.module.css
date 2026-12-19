@@ -23,7 +23,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
-  animation: slideIn 0.18s ease-out;
+  animation: slideIn var(--motion-slow) var(--ease-out);
 }
 
 .success { border-left-color: var(--color-success); }
