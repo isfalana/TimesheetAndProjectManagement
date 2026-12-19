@@ -21,6 +21,10 @@
   cursor: not-allowed;
 }
 
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
 /* Sizes */
 .sm {
   height: 32px;

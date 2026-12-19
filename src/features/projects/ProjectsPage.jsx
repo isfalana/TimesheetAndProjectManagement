@@ -149,25 +149,7 @@ export default function ProjectsPage() {
     setModalOpen(true)
   }
 
-  // Saat membuat project baru, kode diisi otomatis dari backend sesuai unit kerja.
-  useEffect(() => {
-    if (!modalOpen || editing) return
-    if (roleName === ROLES.ADMIN && !form.unit_id) return
-
-    let active = true
-    projectService
-      .nextCode(form.unit_id || undefined)
-      .then((preview) => {
-        if (active) setForm((f) => ({ ...f, code: preview?.code || '' }))
-      })
-      .catch(() => {
-        if (active) setForm((f) => ({ ...f, code: '' }))
-      })
-
-    return () => {
-      active = false
-    }
-  }, [modalOpen, editing, roleName, form.unit_id])
+  // Kode project create ditentukan backend saat submit; preview/kode tidak ditampilkan di form create.
 
   const openMembers = async (project) => {
     setMembersProject(project)
@@ -278,7 +260,8 @@ export default function ProjectsPage() {
         setModalOpen(false)
       } else {
         const created = await projectService.create(payload)
-        toast.success('Proyek baru berhasil dibuat')
+        const finalCode = created?.code
+        toast.success(finalCode ? `Proyek berhasil dibuat. Kode final: ${finalCode}` : 'Proyek berhasil dibuat')
         setModalOpen(false)
         if (pattern === WORK_MODE.ROUTINE && created?.id) {
           // Lanjut ke Langkah 2: pilih aktivitas rutin dari template
@@ -593,7 +576,10 @@ export default function ProjectsPage() {
             <Select
               label="Unit Kerja"
               value={form.unit_id}
-              onChange={(e) => setForm((f) => ({ ...f, unit_id: e.target.value }))}
+              onChange={(e) => {
+                const nextUnit = e.target.value
+                setForm((f) => ({ ...f, unit_id: nextUnit, code: '' }))
+              }}
               required
             >
               <option value="">Pilih Unit</option>
@@ -610,18 +596,14 @@ export default function ProjectsPage() {
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             required
           />
-          <Input
-            label="Kode Proyek"
-            placeholder={editing ? 'Contoh: PRJ-IT-01' : 'Dibuat otomatis dari unit kerja'}
-            value={form.code}
-            onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
-            readOnly={!editing}
-            hint={
-              !editing
-                ? 'Kode dibuat otomatis berdasarkan unit kerja yang dipilih.'
-                : undefined
-            }
-          />
+          {editing && (
+            <Input
+              label="Kode Proyek"
+              placeholder="Contoh: PRJ-IT-01"
+              value={form.code}
+              onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
+            />
+          )}
           <Input
             label={
               isRoutinePattern(form.project_type) ? 'Mulai Berlaku (awal periode)' : 'Tanggal Mulai'

@@ -666,8 +666,9 @@ export default function AppLayout() {
                         </Link>
                       </div>
 
-                      {isExpanded &&
-                        unitProjects.map((proj) => {
+                      {isExpanded && (
+                        <div className={styles.treeGroup}>
+                          {unitProjects.map((proj) => {
                           const projExpanded = Boolean(expandedProjects[proj.id])
                           const projTasks = tasks.filter((t) => t.project_id === proj.id).slice(0, 6)
                           return (
@@ -725,30 +726,35 @@ export default function AppLayout() {
                                 </Link>
                               </div>
 
-                              {projExpanded &&
-                                projTasks.map((t) => (
-                                  <Link
-                                    key={t.id}
-                                    to={`/tasks/${t.id}`}
-                                    state={taskDetailState}
-                                    onClick={() => setMobileSpacesOpen(false)}
-                                    className={styles.taskTreeRow}
-                                  >
-                                    <ListTodo size={12} style={{ flexShrink: 0 }} />
-                                    <span
-                                      style={{
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                        whiteSpace: 'nowrap',
-                                      }}
+                              {projExpanded && (
+                                <div className={styles.treeGroup}>
+                                  {projTasks.map((t) => (
+                                    <Link
+                                      key={t.id}
+                                      to={`/tasks/${t.id}`}
+                                      state={taskDetailState}
+                                      onClick={() => setMobileSpacesOpen(false)}
+                                      className={styles.taskTreeRow}
                                     >
-                                      {t.title}
-                                    </span>
-                                  </Link>
-                                ))}
+                                      <ListTodo size={12} style={{ flexShrink: 0 }} />
+                                      <span
+                                        style={{
+                                          overflow: 'hidden',
+                                          textOverflow: 'ellipsis',
+                                          whiteSpace: 'nowrap',
+                                        }}
+                                      >
+                                        {t.title}
+                                      </span>
+                                    </Link>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           )
-                        })}
+                          })}
+                        </div>
+                      )}
                     </div>
                   )
                 })}

@@ -327,6 +327,8 @@ export default function SpacesPage() {
     }
   }
 
+  // Kode project create ditentukan backend saat submit; preview/kode tidak ditampilkan di form create.
+
   const handleOpenAddProject = () => {
     setProjForm({
       unit_id: activeUnitId || units[0]?.id_unit || '',
@@ -359,7 +361,6 @@ export default function SpacesPage() {
       const created = await projectService.create({
         ...(roleName === ROLES.ADMIN && projForm.unit_id ? { unit_id: projForm.unit_id } : {}),
         name: projForm.name.trim(),
-        code: projForm.code.trim() || null,
         project_type: projForm.project_type,
         start_date: projForm.start_date || null,
         // Project Rutin boleh tanpa tanggal selesai.
@@ -370,6 +371,8 @@ export default function SpacesPage() {
       })
       toast.success('Proyek berhasil ditambahkan')
       setProjModalOpen(false)
+      const finalCode = created?.code
+      toast.success(finalCode ? `Proyek berhasil dibuat. Kode final: ${finalCode}` : 'Proyek berhasil dibuat')
       if (projForm.project_type === WORK_MODE.ROUTINE && created?.id) {
         // Lanjut ke Langkah 2: pilih aktivitas rutin dari template
         setTemplateProject({
@@ -959,7 +962,10 @@ export default function SpacesPage() {
             <Select
               label="Unit"
               value={projForm.unit_id}
-              onChange={(e) => setProjForm((f) => ({ ...f, unit_id: e.target.value }))}
+              onChange={(e) => {
+                const nextUnit = e.target.value
+                setProjForm((f) => ({ ...f, unit_id: nextUnit, code: '' }))
+              }}
               required
             >
               <option value="">Pilih Unit</option>
@@ -975,12 +981,6 @@ export default function SpacesPage() {
             value={projForm.name}
             onChange={(e) => setProjForm((f) => ({ ...f, name: e.target.value }))}
             required
-          />
-          <Input
-            label="Kode"
-            placeholder="Contoh: PRJ-IT-01"
-            value={projForm.code}
-            onChange={(e) => setProjForm((f) => ({ ...f, code: e.target.value }))}
           />
           <Input
             label={
