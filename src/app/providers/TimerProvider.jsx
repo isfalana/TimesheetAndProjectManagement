@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { getTodayDateInput } from '@/lib/format'
 import { useAuth } from './authContext'
 import { TimerContext } from './timerContext'
 
@@ -78,6 +79,8 @@ function TimerSessionProvider({ ownerId, children }) {
       taskId: task.id,
       taskTitle: task.title,
       projectName: task.project?.name || '',
+      // Tanggal kerja lokal (WIB) saat timer dimulai. Dipakai untuk guard "satu hari kerja".
+      startedDate: getTodayDateInput(),
       startedAt: now,
       accumulatedSeconds: 0,
       paused: false,

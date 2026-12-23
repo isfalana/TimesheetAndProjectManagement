@@ -25,7 +25,7 @@ import {
   validateWorklogProgress,
 } from '@/lib/worklogValidation'
 import { taskService, worklogService } from '@/services/api'
-import { useToast } from '@/components/feedback'
+import { AlertBanner, useToast } from '@/components/feedback'
 import { Button, Input, Textarea } from '@/components/ui'
 import pageStyles from '@/styles/page.module.css'
 import styles from './FloatingTimerWidget.module.css'
@@ -55,8 +55,12 @@ function FloatingTimerContent() {
   const [confirmClose, setConfirmClose] = useState(false)
   const [taskDetail, setTaskDetail] = useState(null)
   const [saving, setSaving] = useState(false)
+  // Poin 8 (MVP): timer hanya untuk satu hari kerja. Jika melewati tengah malam,
+  // jangan alokasikan durasi lintas hari otomatis; simpan hanya pada tanggal mulai timer.
+  const timerStartedDate = timer?.startedDate || null
+  const isCrossDay = Boolean(timerStartedDate && timerStartedDate !== todayIso)
   const [form, setForm] = useState({
-    work_date: todayIso,
+    work_date: isCrossDay && timerStartedDate ? timerStartedDate : todayIso,
     progress_percent: null,
     description: '',
     obstacles: '',
@@ -176,12 +180,14 @@ function FloatingTimerContent() {
 
     const durationMinutes = Math.max(1, Math.round(elapsedSeconds / 60))
     const savedTaskId = timer.taskId
+    // Satu hari kerja: jika timer melewati tengah malam, simpan pada tanggal mulai timer.
+    const workDate = isCrossDay && timerStartedDate ? timerStartedDate : form.work_date
 
     setSaving(true)
     try {
       const { meta } = await worklogService.create({
         task_id: savedTaskId,
-        work_date: form.work_date,
+        work_date: workDate,
         duration_minutes: durationMinutes,
         progress_percent: Number(progressValue),
         description: form.description.trim(),
@@ -306,6 +312,14 @@ function FloatingTimerContent() {
           )}
 
           <div className={styles.fullscreenBody}>
+            {isCrossDay && (
+              <div style={{ marginBottom: 'var(--space-3)' }}>
+                <AlertBanner
+                  tone="warning"
+                  message={`Timer berjalan melewati pergantian hari (mulai ${timerStartedDate}). Selesaikan dan simpan sesuai tanggal kerja yang dipilih (${timerStartedDate}), atau tutup timer lalu gunakan worklog manual untuk hari berikutnya. Durasi tidak dialokasikan lintas hari otomatis.`}
+                />
+              </div>
+            )}
             <div className={styles.clockRow}>
               <div>
                 <div className={styles.taskName}>{timer.taskTitle}</div>
@@ -322,6 +336,9 @@ function FloatingTimerContent() {
                 </Button>
               </div>
             </div>
+            <p className={pageStyles.muted} style={{ marginTop: 0 }}>
+              Stopwatch ini alat bantu. Durasi final yang dicatat adalah durasi worklog yang diterima backend (dibulatkan ke menit terdekat, minimum 1 menit).
+            </p>
 
             {taskDetail && (
               <div className={styles.subtaskBox}>
@@ -360,6 +377,8 @@ function FloatingTimerContent() {
                 max={todayIso}
                 value={form.work_date}
                 onChange={(e) => setForm((f) => ({ ...f, work_date: e.target.value }))}
+                disabled={isCrossDay}
+                hint={isCrossDay ? `Timer dimulai pada ${timerStartedDate}; tanggal dikunci agar tidak dialokasikan lintas hari.` : undefined}
                 required
               />
               <Input
