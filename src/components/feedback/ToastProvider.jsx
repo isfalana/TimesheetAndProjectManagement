@@ -12,8 +12,9 @@ export function ToastProvider({ children }) {
 
   const pushToast = useCallback(
     (message, tone = 'info', duration = 4000) => {
+      const safeMessage = message || (tone === 'error' ? 'Terjadi kesalahan' : tone === 'warning' ? 'Perhatian' : 'Notifikasi')
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-      setToasts((prev) => [...prev, { id, message, tone }])
+      setToasts((prev) => [...prev, { id, message: safeMessage, tone }])
       if (duration > 0) {
         setTimeout(() => {
           dismiss(id)

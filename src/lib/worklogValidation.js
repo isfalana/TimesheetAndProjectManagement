@@ -44,7 +44,7 @@ export function validateWorklogProgress({
   const isEmpty = rawValue === '' || rawValue === null || rawValue === undefined
   if (isEmpty) {
     const defaultHint = hasSubtasks
-      ? 'Dihitung dari checklist subtask dan dapat disesuaikan manual'
+      ? 'Progress otomatis dari checklist subtask (tidak dapat diubah manual).'
       : current >= 100
         ? 'Progress tugas sudah mencapai 100%.'
         : `Skala 1 – 100%. Harus lebih tinggi dari progress saat ini (${current}%), minimal ${minAllowed}%.`
@@ -111,7 +111,7 @@ export function validateWorklogProgress({
       isValid: true,
       error: '',
       submitError: '',
-      hint: 'Dihitung dari checklist subtask dan dapat disesuaikan manual',
+      hint: 'Progress otomatis dari checklist subtask (tidak dapat diubah manual).',
     }
   }
 

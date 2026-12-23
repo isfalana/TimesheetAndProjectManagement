@@ -158,7 +158,7 @@ export default function TemplatesPage() {
       setModalOpen(false)
       loadData()
     } catch (err) {
-      toast.error(err.userMessage)
+      toast.error(err?.userMessage || err?.message || 'Gagal membuat tugas dari template')
     } finally {
       setSaving(false)
     }
@@ -203,6 +203,14 @@ export default function TemplatesPage() {
       const { createdCount, createdTasks, failedIds, failedDetails } = await createTasksPerAssignee({
         assigneeIds: roleName !== ROLES.STAFF ? useForm.assignee_ids : [],
         members: eligibleUseMembers,
+        createBulk: ({ assignee_ids, client_request_id }) =>
+          templateService.createTasksBulk(useModal.template.id, {
+            project_id: useForm.project_id,
+            title: useForm.title.trim() || undefined,
+            deadline: useForm.deadline || null,
+            assignee_ids,
+            client_request_id,
+          }),
         createOne: (assigneeId) =>
           templateService.createTask(useModal.template.id, {
             project_id: useForm.project_id,

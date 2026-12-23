@@ -3,6 +3,7 @@ import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom
 import {
   ArrowLeft,
   CheckCircle2,
+  Edit2,
   Folder,
   Kanban,
   LayoutList,
@@ -92,6 +93,17 @@ export default function SpacesPage() {
     status: PROJECT_STATUS.ACTIVE,
   })
   const [savingProj, setSavingProj] = useState(false)
+  // Edit Project modal (Admin & Kepala Unit)
+  const [editProjModalOpen, setEditProjModalOpen] = useState(false)
+  const [editProjForm, setEditProjForm] = useState({
+    name: '',
+    start_date: '',
+    end_date: '',
+    target_completion_percent: 100,
+    current_progress_percent: 0,
+    status: PROJECT_STATUS.ACTIVE,
+  })
+  const [savingEditProj, setSavingEditProj] = useState(false)
   // Langkah 2 (khusus project 🔁 Rutin): pilih template aktivitas
   const [templateProject, setTemplateProject] = useState(null)
 
@@ -329,6 +341,60 @@ export default function SpacesPage() {
 
   // Kode project create ditentukan backend saat submit; preview/kode tidak ditampilkan di form create.
 
+  const handleOpenEditProject = () => {
+    const p = currentProject
+    if (!p) return
+    setEditProjForm({
+      name: p.name || '',
+      start_date: p.start_date ? String(p.start_date).slice(0, 10) : '',
+      end_date: p.end_date ? String(p.end_date).slice(0, 10) : '',
+      target_completion_percent:
+        p.target_completion_percent !== undefined && p.target_completion_percent !== null
+          ? Number(p.target_completion_percent)
+          : 100,
+      current_progress_percent:
+        p.current_progress_percent !== undefined && p.current_progress_percent !== null
+          ? Number(p.current_progress_percent)
+          : 0,
+      status: p.status || PROJECT_STATUS.ACTIVE,
+    })
+    setEditProjModalOpen(true)
+  }
+
+  const handleUpdateProject = async (e) => {
+    e.preventDefault()
+    if (!currentProject?.id) return
+    const targetPercent = Number(editProjForm.target_completion_percent)
+    const progressPercent = Number(editProjForm.current_progress_percent)
+    if (!Number.isInteger(targetPercent) || targetPercent < 0 || targetPercent > 100) {
+      toast.error('Target penyelesaian harus bilangan bulat 0-100')
+      return
+    }
+    if (!Number.isInteger(progressPercent) || progressPercent < 0 || progressPercent > 100) {
+      toast.error('Progres saat ini harus bilangan bulat 0-100')
+      return
+    }
+    setSavingEditProj(true)
+    try {
+      await projectService.update(currentProject.id, {
+        name: editProjForm.name.trim(),
+        start_date: editProjForm.start_date || null,
+        end_date: editProjForm.end_date || null,
+        target_completion_percent: targetPercent,
+        current_progress_percent: progressPercent,
+        status: editProjForm.status,
+      })
+      toast.success('Proyek berhasil diperbarui')
+      setEditProjModalOpen(false)
+      await Promise.allSettled([loadData(), loadProjectDetail()])
+      reloadTree?.()
+    } catch (err) {
+      toast.error(err?.userMessage || err?.message || 'Gagal memperbarui proyek')
+    } finally {
+      setSavingEditProj(false)
+    }
+  }
+
   const handleOpenAddProject = () => {
     setProjForm({
       unit_id: activeUnitId || units[0]?.id_unit || '',
@@ -384,7 +450,7 @@ export default function SpacesPage() {
       loadData()
       reloadTree?.()
     } catch (err) {
-      toast.error(err.userMessage)
+      toast.error(err?.userMessage || err?.message || 'Gagal membuat tugas')
     } finally {
       setSavingProj(false)
     }
@@ -437,6 +503,12 @@ export default function SpacesPage() {
       const { createdCount, failedIds, failedDetails } = await createTasksPerAssignee({
         assigneeIds: roleName !== ROLES.STAFF ? taskForm.assignee_ids : [],
         members: unitMembers,
+        createBulk: ({ assignee_ids, client_request_id }) =>
+          taskService.createBulk({
+            ...basePayload,
+            assignee_ids,
+            client_request_id,
+          }),
         createOne: (assigneeId) =>
           taskService.create({
             ...basePayload,
@@ -604,9 +676,14 @@ export default function SpacesPage() {
           {currentProject ? (
             <>
               {canManageProject && (
-                <Button size="sm" variant="ghost" onClick={() => setMembersModalOpen(true)}>
-                  Kelola Anggota
-                </Button>
+                <>
+                  <Button size="sm" variant="ghost" onClick={handleOpenEditProject}>
+                    <Edit2 size={14} /> Ubah Proyek
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setMembersModalOpen(true)}>
+                    Kelola Anggota
+                  </Button>
+                </>
               )}
               {isRoutineProject && canAddTask && (
                 <Button size="sm" variant="ghost" onClick={() => setTemplateProject(currentProject)}>
@@ -664,8 +741,10 @@ export default function SpacesPage() {
                     title="Belum ada tugas di proyek ini"
                     description={
                       canAddTask
-                        ? 'Klik tombol Tambah Tugas untuk membuat pekerjaan pertama.'
-                        : 'Belum ada tugas yang dapat ditampilkan untuk proyek ini.'
+                        ? 'Klik tombol Tambah Tugas untuk membuat tugas untuk diri sendiri (tanpa memilih PIC).'
+                        : roleName === ROLES.STAFF && myMembershipRole === 'VIEWER'
+                          ? 'Role anggota Anda masih Penonton. Hubungi Admin/Kepala Unit untuk mengubah menjadi Kontributor agar dapat membuat tugas untuk diri sendiri.'
+                          : 'Belum ada tugas yang dapat ditampilkan untuk proyek ini.'
                     }
                   />
                 </div>
@@ -1029,6 +1108,90 @@ export default function SpacesPage() {
             label="Status"
             value={projForm.status}
             onChange={(e) => setProjForm((f) => ({ ...f, status: e.target.value }))}
+          >
+            {Object.entries(PROJECT_STATUS_META).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </Select>
+        </form>
+      </Modal>
+
+      {/* Modal Edit Project */}
+      <Modal
+        open={editProjModalOpen}
+        onClose={() => setEditProjModalOpen(false)}
+        title="Ubah Proyek"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setEditProjModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" form="space-edit-proj-form" loading={savingEditProj}>
+              Perbarui
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="space-edit-proj-form"
+          onSubmit={handleUpdateProject}
+          className={pageStyles.formGrid}
+        >
+          <Input
+            label="Nama Proyek"
+            value={editProjForm.name}
+            onChange={(e) => setEditProjForm((f) => ({ ...f, name: e.target.value }))}
+            required
+          />
+          <Input
+            label={
+              isRoutinePattern(currentProject?.project_type)
+                ? 'Mulai Berlaku (awal periode)'
+                : 'Tanggal Mulai'
+            }
+            type="date"
+            value={editProjForm.start_date}
+            onChange={(e) => setEditProjForm((f) => ({ ...f, start_date: e.target.value }))}
+          />
+          <Input
+            label={
+              isRoutinePattern(currentProject?.project_type)
+                ? 'Tanggal Selesai (opsional)'
+                : 'Tanggal Selesai'
+            }
+            type="date"
+            value={editProjForm.end_date}
+            onChange={(e) => setEditProjForm((f) => ({ ...f, end_date: e.target.value }))}
+          />
+          <Input
+            label="Target Penyelesaian (%)"
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            value={editProjForm.target_completion_percent}
+            onChange={(e) =>
+              setEditProjForm((f) => ({ ...f, target_completion_percent: e.target.value }))
+            }
+            required
+          />
+          <Input
+            label="Progres Saat Ini (%)"
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            value={editProjForm.current_progress_percent}
+            onChange={(e) =>
+              setEditProjForm((f) => ({ ...f, current_progress_percent: e.target.value }))
+            }
+          />
+          <Select
+            label="Status"
+            value={editProjForm.status}
+            onChange={(e) => setEditProjForm((f) => ({ ...f, status: e.target.value }))}
           >
             {Object.entries(PROJECT_STATUS_META).map(([k, v]) => (
               <option key={k} value={k}>

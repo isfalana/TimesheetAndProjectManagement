@@ -22,6 +22,7 @@ import {
   TASK_STATUS_META,
   WORK_MODE,
   WORK_MODE_LABELS,
+  WORKLOG_APPROVAL_STATUS,
 } from '@/constants/statuses'
 import {
   formatDate,
@@ -99,6 +100,8 @@ export default function TaskDetailPage() {
   })
   const [savingWorklog, setSavingWorklog] = useState(false)
   const [worklogWarnings, setWorklogWarnings] = useState([])
+  const [worklogReview, setWorklogReview] = useState({ id: null, status: '', note: '' })
+  const [reviewingWorklog, setReviewingWorklog] = useState(false)
 
   // Attachment (task-level evidence in task_attachment)
   const [uploading, setUploading] = useState(false)
@@ -165,6 +168,11 @@ export default function TaskDetailPage() {
 
   const isLockedForStaff =
     roleName === ROLES.STAFF && task?.status === TASK_STATUS.APPROVED
+  const isTaskOwner = task?.assignee_id === user?.id_nik || task?.created_by === user?.id_nik
+  // Poin 6: Kepala Unit read-only untuk worklog (review saja). Admin/Staff owner boleh buat worklog.
+  const canCreateWorklog = Boolean(task) && task.status !== TASK_STATUS.APPROVED && (
+    roleName === ROLES.ADMIN || (roleName === ROLES.STAFF && isTaskOwner && task?.unit_id === user?.id_unit)
+  )
 
   // Aturan edit mengikuti izin backend (assertTaskAccess):
   // - ADMIN: bebas
@@ -195,6 +203,14 @@ export default function TaskDetailPage() {
     return list
   })()
 
+  const totalSubtasks = task?.subtasks?.length || 0
+  const completedSubtasksCount = (task?.subtasks || []).filter((s) => s.is_completed).length
+  const hasIncompleteSubtasks = totalSubtasks > 0 && completedSubtasksCount < totalSubtasks
+  const remainingSubtasks = Math.max(0, totalSubtasks - completedSubtasksCount)
+  const submitBlockedReason = hasIncompleteSubtasks
+    ? `Semua subtask harus selesai sebelum tugas dikirim untuk persetujuan (${completedSubtasksCount}/${totalSubtasks} selesai, sisa ${remainingSubtasks})`
+    : ''
+
   const availableTransitions = (ALLOWED_TASK_TRANSITIONS[task?.status] || []).filter(
     (nextStatus) => {
       if (roleName === ROLES.STAFF) {
@@ -205,17 +221,27 @@ export default function TaskDetailPage() {
   )
 
   const openStatusTransition = (nextStatus) => {
+    if (nextStatus === TASK_STATUS.SUBMITTED && hasIncompleteSubtasks) {
+      toast.error(submitBlockedReason)
+      return
+    }
     setStatusNote('')
     setStatusProgress(
       nextStatus === TASK_STATUS.APPROVED
         ? 100
-        : task?.progress_percent ?? 0,
+        : hasSubtasks
+          ? Number(task?.progress_percent ?? 0)
+          : Number(task?.progress_percent ?? 0),
     )
     setStatusModal({ open: true, targetStatus: nextStatus })
   }
 
   const handleConfirmStatusChange = async (e) => {
     e.preventDefault()
+    if (statusModal.targetStatus === TASK_STATUS.SUBMITTED && hasIncompleteSubtasks) {
+      toast.error(submitBlockedReason)
+      return
+    }
     if (
       statusModal.targetStatus === TASK_STATUS.REVISION &&
       !statusNote.trim()
@@ -381,10 +407,20 @@ export default function TaskDetailPage() {
 
   const handleAddWorklog = async (e) => {
     e.preventDefault()
+    const hasSubtasks = (task?.subtasks || []).length > 0
+    if (worklogForm.mark_submitted && hasSubtasks) {
+      const total = task.subtasks.length
+      const done = task.subtasks.filter((s) => s.is_completed).length
+      if (done < total) {
+        toast.error(`Semua subtask harus selesai sebelum tugas dikirim untuk persetujuan (${done}/${total} selesai, sisa ${total - done})`)
+        return
+      }
+    }
+    const effectiveProgress = hasSubtasks ? Number(task?.progress_percent ?? 0) : worklogForm.progress_percent
     const progressCheck = validateWorklogProgress({
-      rawValue: worklogForm.progress_percent,
+      rawValue: effectiveProgress,
       currentProgress: task?.progress_percent ?? 0,
-      hasSubtasks: (task?.subtasks || []).length > 0,
+      hasSubtasks,
     })
     if (!progressCheck.isValid) {
       toast.error(progressCheck.submitError || 'Nilai progress terbaru tidak valid')
@@ -392,7 +428,7 @@ export default function TaskDetailPage() {
     }
     const descCheck = validateWorklogDescription(worklogForm.description)
     if (!descCheck.isValid) {
-      toast.error('Uraian pekerjaan harus berisi minimal 100 karakter')
+      toast.error(descCheck.error || 'Uraian pekerjaan harus berisi minimal 100 karakter')
       return
     }
 
@@ -403,7 +439,7 @@ export default function TaskDetailPage() {
         task_id: task.id,
         work_date: worklogForm.work_date,
         duration_minutes: Number(worklogForm.duration_minutes),
-        progress_percent: Number(worklogForm.progress_percent),
+        progress_percent: Number(effectiveProgress),
         description: worklogForm.description.trim(),
         obstacles: worklogForm.obstacles.trim() || null,
         next_reminder: worklogForm.next_reminder.trim() || null,
@@ -448,6 +484,29 @@ export default function TaskDetailPage() {
     } finally {
       setUploading(false)
       e.target.value = ''
+    }
+  }
+
+  const canReviewWorklog = roleName === ROLES.ADMIN || (roleName === ROLES.KEPALA_UNIT && task?.unit_id === user?.id_unit)
+
+  const handleReviewWorklog = async (worklogId, approvalStatus, note = '') => {
+    if (approvalStatus === WORKLOG_APPROVAL_STATUS.REVISION && !String(note).trim()) {
+      toast.error('Catatan revisi worklog wajib diisi')
+      return
+    }
+    setReviewingWorklog(true)
+    try {
+      await worklogService.review(worklogId, {
+        approval_status: approvalStatus,
+        review_note: String(note).trim() || null,
+      })
+      toast.success(approvalStatus === WORKLOG_APPROVAL_STATUS.APPROVED ? 'Worklog disetujui' : 'Worklog dikembalikan untuk revisi')
+      setWorklogReview({ id: null, status: '', note: '' })
+      loadTask()
+    } catch (err) {
+      toast.error(err.userMessage)
+    } finally {
+      setReviewingWorklog(false)
     }
   }
 
@@ -521,7 +580,6 @@ export default function TaskDetailPage() {
 
   const actualMins = task.actual_minutes ?? task.actual_duration_minutes ?? 0
   const hasSubtasks = (task.subtasks || []).length > 0
-  const completedSubtasks = (task.subtasks || []).filter((sub) => sub.is_completed).length
   const isTaskAssignee = Boolean(user?.id_nik && task.assignee_id && task.assignee_id === user.id_nik)
   const canUploadEvidence = isTaskAssignee && task.status !== TASK_STATUS.APPROVED
   const taskAttachments = task.attachments || []
@@ -574,6 +632,7 @@ export default function TaskDetailPage() {
           )}
           {availableTransitions.map((nextStatus) => {
             const meta = TASK_STATUS_META[nextStatus]
+            const isSubmitBlocked = nextStatus === TASK_STATUS.SUBMITTED && hasIncompleteSubtasks
             const variant =
               nextStatus === TASK_STATUS.APPROVED || nextStatus === TASK_STATUS.SUBMITTED
                 ? 'primary'
@@ -586,6 +645,8 @@ export default function TaskDetailPage() {
                 size="sm"
                 variant={variant}
                 onClick={() => openStatusTransition(nextStatus)}
+                disabled={isSubmitBlocked}
+                title={isSubmitBlocked ? submitBlockedReason : undefined}
               >
                 Ubah ke {meta?.label || nextStatus}
               </Button>
@@ -684,11 +745,17 @@ export default function TaskDetailPage() {
             title="Daftar Subtask / Tindak Lanjut"
             subtitle={
               hasSubtasks
-                ? `${completedSubtasks} dari ${task.subtasks.length} selesai · progres otomatis, dapat disesuaikan manual`
+                ? `${completedSubtasksCount} dari ${task.subtasks.length} selesai - progres otomatis dari subtask`
                 : 'Opsional: tambahkan langkah kerja, lalu centang saat selesai'
             }
           >
             <div className={pageStyles.stack}>
+              {hasIncompleteSubtasks && task.status !== TASK_STATUS.APPROVED && (
+                <AlertBanner
+                  tone="warning"
+                  message={`Tugas belum bisa dikirim untuk persetujuan. Selesaikan semua subtask terlebih dahulu (${completedSubtasksCount}/${totalSubtasks} selesai, sisa ${remainingSubtasks}).`}
+                />
+              )}
               {(!task.subtasks || task.subtasks.length === 0) ? (
                 <p className={pageStyles.muted}>Belum ada subtask.</p>
               ) : (
@@ -754,7 +821,7 @@ export default function TaskDetailPage() {
           </Card>
 
           {/* Daily Worklog Entry on this persistent Task */}
-          {!isLockedForStaff && (
+          {canCreateWorklog && (
               <Card
               title="Catatan Kegiatan Harian pada Tugas ini"
               subtitle="Pencatatan manual tanpa timer, atau gunakan tombol Mulai Timer."
@@ -796,13 +863,15 @@ export default function TaskDetailPage() {
                   type="number"
                   min={worklogProgressCheck.min}
                   max={worklogProgressCheck.max}
-                  placeholder={!hasSubtasks ? `${worklogProgressCheck.min} – 100` : undefined}
-                  value={worklogForm.progress_percent}
+                  placeholder={!hasSubtasks ? `${worklogProgressCheck.min} - 100` : undefined}
+                  value={hasSubtasks ? String(task.progress_percent ?? 0) : worklogForm.progress_percent}
                   error={worklogProgressCheck.error || undefined}
-                  hint={worklogProgressCheck.hint}
+                  hint={hasSubtasks ? 'Progress otomatis dari checklist subtask dan tidak dapat diubah manual.' : worklogProgressCheck.hint}
                   onChange={(e) =>
                     setWorklogForm((f) => ({ ...f, progress_percent: e.target.value }))
                   }
+                  readOnly={hasSubtasks}
+                  disabled={hasSubtasks}
                   required
                 />
                 <Input
@@ -844,16 +913,22 @@ export default function TaskDetailPage() {
                   />
                 </div>
                 <div className={pageStyles.fullSpan}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: hasIncompleteSubtasks ? 0.6 : 1 }}>
                     <input
                       type="checkbox"
                       checked={worklogForm.mark_submitted}
+                      disabled={hasIncompleteSubtasks}
                       onChange={(e) =>
                         setWorklogForm((f) => ({ ...f, mark_submitted: e.target.checked }))
                       }
                     />
                     <span>Sekaligus kirim tugas untuk direview</span>
                   </label>
+                  {hasIncompleteSubtasks && (
+                    <p className={pageStyles.muted} style={{ marginTop: 6, fontSize: 'var(--font-size-xs)' }}>
+                      {submitBlockedReason}
+                    </p>
+                  )}
                 </div>
                 <div className={pageStyles.fullSpan}>
                   <Button type="submit" loading={savingWorklog}>
@@ -904,7 +979,50 @@ export default function TaskDetailPage() {
                         }}
                       >
                         <strong>Catatan review:</strong> {w.review_note}
-                        {w.reviewer?.nama_karyawan && ` — ${w.reviewer.nama_karyawan}`}
+                        {w.reviewer?.nama_karyawan && ` - ${w.reviewer.nama_karyawan}`}
+                      </div>
+                    )}
+                    {canReviewWorklog && w.approval_status !== WORKLOG_APPROVAL_STATUS.APPROVED && (
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={reviewingWorklog && worklogReview.id === w.id && worklogReview.status === WORKLOG_APPROVAL_STATUS.APPROVED}
+                          onClick={() => {
+                            setWorklogReview({ id: w.id, status: WORKLOG_APPROVAL_STATUS.APPROVED, note: '' })
+                            handleReviewWorklog(w.id, WORKLOG_APPROVAL_STATUS.APPROVED, '')
+                          }}
+                        >
+                          Setujui
+                        </Button>
+                        {worklogReview.id === w.id && worklogReview.status === WORKLOG_APPROVAL_STATUS.REVISION ? (
+                          <div style={{ display: 'flex', gap: 8, width: '100%', alignItems: 'flex-end' }}>
+                            <div style={{ flex: 1 }}>
+                              <Textarea
+                                label="Catatan revisi worklog"
+                                placeholder="Jelaskan revisi yang diperlukan..."
+                                value={worklogReview.note}
+                                onChange={(e) => setWorklogReview((r) => ({ ...r, note: e.target.value }))}
+                              />
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              loading={reviewingWorklog}
+                              onClick={() => handleReviewWorklog(w.id, WORKLOG_APPROVAL_STATUS.REVISION, worklogReview.note)}
+                            >
+                              Kirim Revisi
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setWorklogReview({ id: w.id, status: WORKLOG_APPROVAL_STATUS.REVISION, note: '' })}
+                          >
+                            Minta Revisi
+                          </Button>
+                        )}
                       </div>
                     )}
                     {w.next_reminder && (
@@ -1232,7 +1350,12 @@ export default function TaskDetailPage() {
             >
               Batal
             </Button>
-            <Button type="submit" form="status-form" loading={changingStatus}>
+            <Button
+              type="submit"
+              form="status-form"
+              loading={changingStatus}
+              disabled={statusModal.targetStatus === TASK_STATUS.SUBMITTED && hasIncompleteSubtasks}
+            >
               <Check size={15} /> Konfirmasi
             </Button>
           </>

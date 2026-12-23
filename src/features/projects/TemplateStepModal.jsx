@@ -8,6 +8,7 @@ import { formatMinutes } from '@/lib/format'
 import { templateService, userService } from '@/services/api'
 import { AlertBanner, useToast } from '@/components/feedback'
 import { Badge, Button, Input, Modal, MultiAssigneePicker } from '@/components/ui'
+import { createTasksPerAssignee } from '@/features/tasks/createTasksPerAssignee'
 import styles from './ProjectPattern.module.css'
 
 /**
@@ -71,6 +72,12 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
 
+  const pairLabel = (pair) => {
+    const tpl = templates.find((t) => t.id === pair.id)
+    const member = members.find((m) => m.id_nik === pair.assigneeId)
+    return member ? `${tpl?.name || 'Aktivitas'} (${member.nama_karyawan})` : tpl?.name || 'Aktivitas'
+  }
+
   const runCreate = async (pairs) => {
     if (!pairs.length) return
     setPhase('running')
@@ -81,24 +88,56 @@ export default function TemplateStepModal({ project, unitId, onClose, onCreated 
     let ok = 0
     let done = 0
 
+    // Poin 8: satu request bulk per template untuk N PIC, dengan partial success.
+    const grouped = new Map()
     for (const pair of pairs) {
+      const list = grouped.get(pair.id) || []
+      list.push(pair)
+      grouped.set(pair.id, list)
+    }
+
+    for (const [templateId, templatePairs] of grouped.entries()) {
+      const assigneeIds = !isStaff ? templatePairs.map((p) => p.assigneeId).filter(Boolean) : []
       try {
-        await templateService.createTask(pair.id, {
-          project_id: project.id,
-          ...(pair.assigneeId ? { assignee_id: pair.assigneeId } : {}),
+        const res = await createTasksPerAssignee({
+          assigneeIds,
+          members,
+          createBulk: ({ assignee_ids, client_request_id }) =>
+            templateService.createTasksBulk(templateId, {
+              project_id: project.id,
+              assignee_ids,
+              client_request_id,
+            }),
+          createOne: (assigneeId) =>
+            templateService.createTask(templateId, {
+              project_id: project.id,
+              ...(assigneeId ? { assignee_id: assigneeId } : {}),
+            }),
         })
-        ok += 1
+        ok += res.createdCount
+        for (const detail of res.failedDetails || []) {
+          const pair =
+            templatePairs.find((p) => (p.assigneeId || null) === detail.id_nik) || templatePairs[0]
+          failed.push({
+            id: pair.id,
+            assigneeId: pair.assigneeId,
+            name: pairLabel(pair),
+            message: detail.message || 'Gagal membuat task dari template',
+          })
+        }
       } catch (err) {
-        const tpl = templates.find((t) => t.id === pair.id)
-        const member = members.find((m) => m.id_nik === pair.assigneeId)
-        failed.push({
-          id: pair.id,
-          assigneeId: pair.assigneeId,
-          name: member ? `${tpl?.name || 'Aktivitas'} (${member.nama_karyawan})` : tpl?.name || 'Aktivitas',
-          message: err.userMessage || 'Gagal membuat task dari template',
-        })
+        const details = err?.bulkResult?.failedDetails || []
+        for (const pair of templatePairs) {
+          const match = details.find((d) => d.id_nik === (pair.assigneeId || null))
+          failed.push({
+            id: pair.id,
+            assigneeId: pair.assigneeId,
+            name: pairLabel(pair),
+            message: match?.message || err?.userMessage || 'Gagal membuat task dari template',
+          })
+        }
       }
-      done += 1
+      done += templatePairs.length
       setProgress({ done, total: pairs.length })
     }
 
