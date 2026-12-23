@@ -102,6 +102,10 @@ export const taskService = {
     const res = await http.post('/tasks', payload)
     return res.data.data
   },
+  async createBulk(payload) {
+    const res = await http.post('/tasks/bulk', payload)
+    return res.data.data
+  },
   async update(id, payload) {
     const res = await http.patch(`/tasks/${id}`, payload)
     return res.data.data
@@ -216,6 +220,10 @@ export const templateService = {
   },
   async createTask(templateId, payload) {
     const res = await http.post(`/templates/${templateId}/create-task`, payload)
+    return res.data.data
+  },
+  async createTasksBulk(templateId, payload) {
+    const res = await http.post(`/templates/${templateId}/create-tasks`, payload)
     return res.data.data
   },
 }
@@ -371,10 +379,10 @@ export const notificationService = {
   },
   async markRead(id) {
     const res = await http.patch(`/notifications/${id}/read`)
-    return res.data.data
+    return { item: res.data.data || null, meta: res.data.meta || null }
   },
   async markAllRead() {
     const res = await http.patch('/notifications/read-all')
-    return res.data
+    return { data: res.data.data || null, meta: res.data.meta || null }
   },
 }

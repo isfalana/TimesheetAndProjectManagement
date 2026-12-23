@@ -186,6 +186,12 @@ export default function TasksPage() {
       const { createdCount, failedIds, failedDetails } = await createTasksPerAssignee({
         assigneeIds: roleName !== ROLES.STAFF ? form.assignee_ids : [],
         members: eligibleMembers,
+        createBulk: ({ assignee_ids, client_request_id }) =>
+          taskService.createBulk({
+            ...basePayload,
+            assignee_ids,
+            client_request_id,
+          }),
         createOne: (assigneeId) =>
           taskService.create({
             ...basePayload,
@@ -210,7 +216,7 @@ export default function TasksPage() {
       setModalOpen(false)
       loadTasks()
     } catch (err) {
-      toast.error(err.userMessage)
+      toast.error(err?.userMessage || err?.message || 'Gagal membuat tugas')
     } finally {
       setSaving(false)
     }

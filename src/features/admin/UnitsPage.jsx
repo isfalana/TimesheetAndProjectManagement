@@ -32,6 +32,7 @@ export default function UnitsPage() {
   const [form, setForm] = useState({
     workspace_id: '',
     nama_unit: '',
+    code_prefix: '',
     nik_karyawan: '',
     is_active: true,
   })
@@ -76,6 +77,7 @@ export default function UnitsPage() {
     setForm({
       workspace_id: workspaces[0]?.id || '',
       nama_unit: '',
+      code_prefix: '',
       nik_karyawan: '',
       is_active: true,
     })
@@ -87,6 +89,7 @@ export default function UnitsPage() {
     setForm({
       workspace_id: u.workspace_id || '',
       nama_unit: u.nama_unit || '',
+      code_prefix: u.code_prefix || '',
       nik_karyawan: u.nik_karyawan || '',
       is_active: !u.deleted_at,
     })
@@ -100,6 +103,7 @@ export default function UnitsPage() {
       if (editing) {
         await unitService.update(editing.id_unit, {
           nama_unit: form.nama_unit.trim(),
+          code_prefix: form.code_prefix.trim().toUpperCase(),
           nik_karyawan: form.nik_karyawan || null,
           is_active: Boolean(form.is_active),
         })
@@ -108,6 +112,7 @@ export default function UnitsPage() {
         await unitService.create({
           workspace_id: form.workspace_id || undefined,
           nama_unit: form.nama_unit.trim(),
+          code_prefix: form.code_prefix.trim().toUpperCase(),
           nik_karyawan: form.nik_karyawan || null,
         })
         toast.success('Unit baru berhasil ditambahkan')
@@ -126,6 +131,11 @@ export default function UnitsPage() {
   const columns = [
     { key: 'id_unit', header: 'ID Unit' },
     { key: 'nama_unit', header: 'Nama Unit', render: (r) => <strong>{r.nama_unit}</strong> },
+    {
+      key: 'code_prefix',
+      header: 'Prefix Kode',
+      render: (r) => r.code_prefix ? <Badge tone="neutral" soft>{r.code_prefix}</Badge> : <span style={{ color: 'var(--text-muted)' }}>Belum diatur</span>,
+    },
     {
       key: 'head',
       header: 'Kepala Unit',
@@ -258,6 +268,14 @@ export default function UnitsPage() {
             label="Nama Unit"
             value={form.nama_unit}
             onChange={(e) => setForm((f) => ({ ...f, nama_unit: e.target.value }))}
+            required
+          />
+          <Input
+            label="Prefix Kode Project"
+            placeholder="Contoh: IT, FAR, RM"
+            value={form.code_prefix}
+            onChange={(e) => setForm((f) => ({ ...f, code_prefix: e.target.value.toUpperCase() }))}
+            hint="Wajib. Huruf/angka, 2-10 karakter. Dipakai untuk kode project (mis. PRJ-IT-1). Ubah nama unit tidak mengubah prefix."
             required
           />
           <Select
