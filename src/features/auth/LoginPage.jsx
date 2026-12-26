@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
 import bgPermata from '@/assets/bg-Permata.png'
 import { useAuth } from '@/app/providers/authContext'
@@ -10,7 +10,6 @@ import styles from './LoginPage.module.css'
 export default function LoginPage() {
   const { isAuthenticated, login } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
   const toast = useToast()
 
   const [idNik, setIdNik] = useState('')
@@ -20,7 +19,8 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [forgotOpen, setForgotOpen] = useState(false)
 
-  const from = location.state?.from?.pathname || '/dashboard'
+  // Selalu arahkan ke Beranda setelah login.
+  const from = '/dashboard'
 
   if (isAuthenticated) {
     return <Navigate to={from} replace />
