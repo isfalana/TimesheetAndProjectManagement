@@ -483,6 +483,19 @@
   gap: 8px;
 }
 
+.boardCardProject {
+  font-size: var(--font-size-2xs);
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  width: fit-content;
+  line-height: 1.3;
+}
+
+.boardCardProject:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
 .loggedPill {
   display: inline-flex;
   align-items: center;

@@ -371,103 +371,128 @@ export default function AppLayout() {
           {(roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT) && (
             <NavLink
               to="/approvals"
+              title="Persetujuan"
+              aria-label="Persetujuan"
               className={({ isActive }) =>
                 [styles.railItem, isActive ? styles.railItemActive : ''].filter(Boolean).join(' ')
               }
             >
               <ClipboardCheck size={18} />
-              <span>Persetujuan</span>
+              <span className={styles.railLabelFull}>Persetujuan</span>
+              <span className={styles.railLabelShort}>Setuju</span>
             </NavLink>
           )}
 
-          <div className={styles.moreWrap}>
-            <div
-              id="sidebar-more-menu"
-              ref={moreMenuRef}
-              className={[
-                styles.moreMenu,
-                moreOpen ? styles.moreMenuOpen : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              aria-hidden={!moreOpen}
+          {(roleName === ROLES.KEPALA_UNIT || roleName === ROLES.STAFF) && (
+            <NavLink
+              to="/templates"
+              title="Template Aktivitas"
+              aria-label="Template Aktivitas"
+              className={({ isActive }) =>
+                [styles.railItem, isActive ? styles.railItemActive : ''].filter(Boolean).join(' ')
+              }
             >
-              <Link
-                to="/templates"
+              <LayoutTemplate size={18} />
+              <span>Template</span>
+            </NavLink>
+          )}
+
+          {roleName !== ROLES.KEPALA_UNIT && roleName !== ROLES.STAFF && (
+            <div className={styles.moreWrap}>
+              <div
+                id="sidebar-more-menu"
+                ref={moreMenuRef}
                 className={[
-                  styles.railItem,
-                  styles.moreItem,
-                  location.pathname === '/templates' ? styles.railItemActive : '',
+                  styles.moreMenu,
+                  moreOpen ? styles.moreMenuOpen : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                onClick={() => setMoreOpen(false)}
-                tabIndex={moreOpen ? 0 : -1}
+                aria-hidden={!moreOpen}
               >
-                <LayoutTemplate size={18} />
-                <span>Template Aktivitas</span>
-              </Link>
-              {roleName === ROLES.ADMIN && (
-                <>
-                  <Link
-                    to="/master"
-                    className={[
-                      styles.railItem,
-                      styles.moreItem,
-                      location.pathname.startsWith('/master') ||
-                      ['/users', '/units', '/roles', '/workspaces'].some(
-                        (p) => location.pathname === p || location.pathname.startsWith(p + '/'),
-                      )
-                        ? styles.railItemActive
-                        : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                    onClick={() => setMoreOpen(false)}
-                    tabIndex={moreOpen ? 0 : -1}
-                  >
-                    <Database size={18} />
-                    <span>Master Data</span>
-                  </Link>
-                  <Link
-                    to="/settings"
-                    className={[
-                      styles.railItem,
-                      styles.moreItem,
-                      location.pathname === '/settings' ? styles.railItemActive : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                    onClick={() => setMoreOpen(false)}
-                    tabIndex={moreOpen ? 0 : -1}
-                  >
-                    <Settings size={18} />
-                    <span>Pengaturan Sistem</span>
-                  </Link>
-                </>
-              )}
+                <Link
+                  to="/templates"
+                  title="Template Aktivitas"
+                  aria-label="Template Aktivitas"
+                  className={[
+                    styles.railItem,
+                    styles.moreItem,
+                    location.pathname === '/templates' ? styles.railItemActive : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  onClick={() => setMoreOpen(false)}
+                  tabIndex={moreOpen ? 0 : -1}
+                >
+                  <LayoutTemplate size={18} />
+                  <span>Template</span>
+                </Link>
+                {roleName === ROLES.ADMIN && (
+                  <>
+                    <Link
+                      to="/master"
+                      title="Master Data"
+                      aria-label="Master Data"
+                      className={[
+                        styles.railItem,
+                        styles.moreItem,
+                        location.pathname.startsWith('/master') ||
+                        ['/users', '/units', '/roles', '/workspaces'].some(
+                          (p) => location.pathname === p || location.pathname.startsWith(p + '/'),
+                        )
+                          ? styles.railItemActive
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      onClick={() => setMoreOpen(false)}
+                      tabIndex={moreOpen ? 0 : -1}
+                    >
+                      <Database size={18} />
+                      <span>Master Data</span>
+                    </Link>
+                    <Link
+                      to="/settings"
+                      title="Pengaturan Sistem"
+                      aria-label="Pengaturan Sistem"
+                      className={[
+                        styles.railItem,
+                        styles.moreItem,
+                        location.pathname === '/settings' ? styles.railItemActive : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      onClick={() => setMoreOpen(false)}
+                      tabIndex={moreOpen ? 0 : -1}
+                    >
+                      <Settings size={18} />
+                      <span>Pengaturan Sistem</span>
+                    </Link>
+                  </>
+                )}
+              </div>
+              <button
+                ref={moreButtonRef}
+                type="button"
+                className={[
+                  styles.railItem,
+                  moreOpen || ['/templates', '/master', '/users', '/units', '/roles', '/workspaces', '/settings'].some(
+                    (p) => location.pathname === p || location.pathname.startsWith(p + '/'),
+                  )
+                    ? styles.railItemActive
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                aria-expanded={moreOpen}
+                aria-controls="sidebar-more-menu"
+                onClick={() => setMoreOpen((o) => !o)}
+              >
+                <MoreHorizontal size={18} />
+                <span>Lainnya</span>
+              </button>
             </div>
-            <button
-              ref={moreButtonRef}
-              type="button"
-              className={[
-                styles.railItem,
-                moreOpen || ['/templates', '/master', '/users', '/units', '/roles', '/workspaces', '/settings'].some(
-                  (p) => location.pathname === p || location.pathname.startsWith(p + '/'),
-                )
-                  ? styles.railItemActive
-                  : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              aria-expanded={moreOpen}
-              aria-controls="sidebar-more-menu"
-              onClick={() => setMoreOpen((o) => !o)}
-            >
-              <MoreHorizontal size={18} />
-              <span>Lainnya</span>
-            </button>
-          </div>
+          )}
         </nav>
 
         <div className={styles.railBottom}>

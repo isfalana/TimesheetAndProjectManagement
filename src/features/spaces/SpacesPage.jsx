@@ -961,7 +961,11 @@ export default function SpacesPage() {
                   <StatusBadge status={colStatus} />
                   <span style={{ color: 'var(--color-text-secondary)' }}>{colTasks.length}</span>
                 </div>
-                {colTasks.map((t) => (
+                {colTasks.map((t) => {
+                  const projectName = !currentProject
+                    ? t.project?.name || projects.find((p) => p.id === t.project_id)?.name
+                    : null
+                  return (
                   <div
                     key={t.id}
                     className={tsStyles.boardCard}
@@ -972,6 +976,11 @@ export default function SpacesPage() {
                     }}
                   >
                     <PriorityBadge priority={t.priority} />
+                    {projectName && t.project_id && (
+                      <Link to={`/projects/${t.project_id}`} className={tsStyles.boardCardProject}>
+                        {projectName}
+                      </Link>
+                    )}
                     <Link
                       to={`/tasks/${t.id}`}
                       state={taskDetailState}
@@ -996,7 +1005,8 @@ export default function SpacesPage() {
                       ))}
                     </select>
                   </div>
-                ))}
+                  )
+                })}
               </div>
             )
           })}
