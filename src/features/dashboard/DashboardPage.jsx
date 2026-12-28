@@ -131,7 +131,7 @@ export default function DashboardPage() {
 
       <div className={pageStyles.filterBar}>
         <Input
-          label="Tanggal Acuan"
+          label="Per Tanggal"
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}

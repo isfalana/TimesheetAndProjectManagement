@@ -134,6 +134,16 @@ export const taskService = {
     const res = await http.delete(`/tasks/${taskId}/subtasks/${subtaskId}`)
     return res.data
   },
+  async getDailyChecklist(taskId, workDate) {
+    const res = await http.get(`/tasks/${taskId}/daily-checklist`, {
+      params: workDate ? { work_date: workDate } : undefined,
+    })
+    return res.data.data
+  },
+  async updateDailyChecklistItem(taskId, checkId, payload) {
+    const res = await http.patch(`/tasks/${taskId}/daily-checklist/${checkId}`, payload)
+    return res.data.data
+  },
   async addComment(taskId, payload) {
     const res = await http.post(`/tasks/${taskId}/comments`, payload)
     return res.data.data

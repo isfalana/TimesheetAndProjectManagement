@@ -30,9 +30,8 @@ import {
   Users,
 } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
-import { useTimer } from '@/app/providers/timerContext'
 import { ROLE_LABELS, ROLES } from '@/constants/roles'
-import { formatDateTime, formatShortDate, formatTimerHMS } from '@/lib/format'
+import { formatDateTime, formatShortDate } from '@/lib/format'
 import {
   dashboardService,
   notificationService,
@@ -41,7 +40,6 @@ import {
   unitService,
 } from '@/services/api'
 import { Avatar, ConfirmDialog } from '@/components/ui'
-import FloatingTimerWidget from './FloatingTimerWidget'
 import styles from './AppLayout.module.css'
 
 const UNIT_COLORS = ['#6C3F99', '#2563EB', '#D97706', '#059669', '#DB2777']
@@ -65,7 +63,6 @@ function getNotificationMeta(type) {
 
 export default function AppLayout() {
   const { user, roleName, logout } = useAuth()
-  const { timer, elapsedSeconds, viewMode, setViewMode } = useTimer()
   const navigate = useNavigate()
   const location = useLocation()
   const taskDetailState = {
@@ -421,7 +418,6 @@ export default function AppLayout() {
                   ]
                     .filter(Boolean)
                     .join(' ')}
-                  onClick={() => setMoreOpen(false)}
                   tabIndex={moreOpen ? 0 : -1}
                 >
                   <LayoutTemplate size={18} />
@@ -445,7 +441,6 @@ export default function AppLayout() {
                       ]
                         .filter(Boolean)
                         .join(' ')}
-                      onClick={() => setMoreOpen(false)}
                       tabIndex={moreOpen ? 0 : -1}
                     >
                       <Database size={18} />
@@ -462,7 +457,6 @@ export default function AppLayout() {
                       ]
                         .filter(Boolean)
                         .join(' ')}
-                      onClick={() => setMoreOpen(false)}
                       tabIndex={moreOpen ? 0 : -1}
                     >
                       <Settings size={18} />
@@ -770,20 +764,6 @@ export default function AppLayout() {
           </div>
 
           <div className={styles.topbarRight}>
-            {timer && (
-              <button
-                type="button"
-                className={styles.timerChip}
-                title={`Stopwatch aktif: ${timer.taskTitle}`}
-                onClick={() =>
-                  setViewMode(viewMode === 'minimized' ? 'compact' : 'fullscreen')
-                }
-              >
-                <Clock size={13} />
-                <span>{formatTimerHMS(elapsedSeconds)}</span>
-              </button>
-            )}
-
             <div ref={notifRef} style={{ position: 'relative' }}>
               <button
                 type="button"
@@ -1143,8 +1123,6 @@ export default function AppLayout() {
         message="Apakah Anda yakin ingin keluar? Anda perlu masuk kembali untuk melanjutkan pekerjaan."
         confirmLabel="Ya, Keluar"
       />
-
-      <FloatingTimerWidget />
     </div>
   )
 }

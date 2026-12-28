@@ -67,7 +67,8 @@ export default function LoginPage() {
             label="NIK"
             placeholder="Masukkan NIK"
             value={idNik}
-            onChange={(e) => setIdNik(e.target.value)}
+            maxLength={8}
+            onChange={(e) => setIdNik(e.target.value.slice(0, 8))}
             className={styles.inputOverride}
             autoComplete="username"
             required

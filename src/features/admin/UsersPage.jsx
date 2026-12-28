@@ -138,8 +138,14 @@ export default function UsersPage() {
         })
         toast.success('Akun pengguna berhasil diperbarui')
       } else {
+        const trimmedNik = form.id_nik.trim()
+        if (trimmedNik.length > 8) {
+          toast.error('NIK maksimal 8 karakter')
+          setSaving(false)
+          return
+        }
         await userService.create({
-          id_nik: form.id_nik.trim(),
+          id_nik: trimmedNik,
           nama_karyawan: form.nama_karyawan.trim(),
           id_unit: form.id_unit,
           id_role: form.id_role,
@@ -353,8 +359,10 @@ export default function UsersPage() {
             <Input
               label="NIK"
               placeholder="Contoh: 100010"
+              hint="Maksimal 8 karakter"
+              maxLength={8}
               value={form.id_nik}
-              onChange={(e) => setForm((f) => ({ ...f, id_nik: e.target.value }))}
+              onChange={(e) => setForm((f) => ({ ...f, id_nik: e.target.value.slice(0, 8) }))}
               required
             />
           )}

@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   Check,
-  Clock,
   Download,
   Eye,
   Paperclip,
@@ -28,7 +27,6 @@ import {
   formatDate,
   formatDateTime,
   formatMinutes,
-  formatTimerHMS,
   getTodayDateInput,
 } from '@/lib/format'
 import { prioritySuggestionHint, suggestPriorityFromDates } from '@/lib/priority'
@@ -37,7 +35,6 @@ import {
   validateWorklogDescription,
   validateWorklogProgress,
 } from '@/lib/worklogValidation'
-import { useTimer } from '@/app/providers/timerContext'
 import { taskService, userService, worklogService } from '@/services/api'
 import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
 import {
@@ -53,6 +50,7 @@ import {
   Textarea,
 } from '@/components/ui'
 import pageStyles from '@/styles/page.module.css'
+import detailStyles from '@/styles/detailModal.module.css'
 
 const EMPTY_EDIT_FORM = {
   title: '',
@@ -73,7 +71,6 @@ export default function TaskDetailPage() {
   const location = useLocation()
   const { user, roleName } = useAuth()
   const { reloadTree } = useOutletContext() || {}
-  const { timer, elapsedSeconds, startTimer, setViewMode } = useTimer()
   const toast = useToast()
   const backTo = location.state?.from || '/tasks'
   const backLabel =
@@ -84,9 +81,12 @@ export default function TaskDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  // Subtask
+  // Subtask / Checklist harian (rutin)
   const [newSubtask, setNewSubtask] = useState('')
   const [addingSubtask, setAddingSubtask] = useState(false)
+  const [dailyChecklist, setDailyChecklist] = useState([])
+  const workDateRef = useRef('')
+  const lastChecklistFetchRef = useRef('')
 
   // Quick Worklog
   const [worklogForm, setWorklogForm] = useState({
@@ -102,6 +102,7 @@ export default function TaskDetailPage() {
   const [worklogWarnings, setWorklogWarnings] = useState([])
   const [worklogReview, setWorklogReview] = useState({ id: null, status: '', note: '' })
   const [reviewingWorklog, setReviewingWorklog] = useState(false)
+  const [selectedWorklog, setSelectedWorklog] = useState(null)
 
   // Attachment (task-level evidence in task_attachment)
   const [uploading, setUploading] = useState(false)
@@ -131,13 +132,33 @@ export default function TaskDetailPage() {
     setError('')
     try {
       const data = await taskService.getById(id)
-      const loadedHasSubtasks = (data.subtasks || []).length > 0
-      const loadedProgress = Number(data.progress_percent ?? 0)
-      setTask(data)
+      const isRoutine =
+        data.work_mode === WORK_MODE.ROUTINE ||
+        data.project?.project_type === WORK_MODE.ROUTINE
+      const checklistDate = workDateRef.current || getTodayDateInput()
+      let dailyItems = []
+      let loadedProgress = Number(data.progress_percent ?? 0)
+      if (isRoutine) {
+        const checklist = await taskService.getDailyChecklist(id, checklistDate)
+        dailyItems = checklist?.items || []
+        if (checklist?.progress_percent !== null && checklist?.progress_percent !== undefined) {
+          loadedProgress = Number(checklist.progress_percent)
+        }
+        lastChecklistFetchRef.current = `${id}|${checklistDate}`
+      }
+      const loadedHasSubtasks = isRoutine
+        ? dailyItems.length > 0
+        : (data.subtasks || []).length > 0
+      setTask(
+        isRoutine && loadedProgress !== Number(data.progress_percent ?? 0)
+          ? { ...data, progress_percent: loadedProgress }
+          : data
+      )
+      setDailyChecklist(dailyItems)
       setWorklogForm((prev) => ({
         ...prev,
         progress_percent: loadedHasSubtasks
-          ? loadedProgress
+          ? String(loadedProgress)
           : loadedProgress >= 100
             ? 100
             : '',
@@ -165,6 +186,49 @@ export default function TaskDetailPage() {
     window.addEventListener('timesheet:worklog-saved', handleWorklogSaved)
     return () => window.removeEventListener('timesheet:worklog-saved', handleWorklogSaved)
   }, [id, loadTask])
+
+  useEffect(() => {
+    workDateRef.current = worklogForm.work_date
+  }, [worklogForm.work_date])
+
+  useEffect(() => {
+    if (!task) return undefined
+    const isRoutine =
+      task.work_mode === WORK_MODE.ROUTINE ||
+      task.project?.project_type === WORK_MODE.ROUTINE
+    if (!isRoutine) return undefined
+    const date = worklogForm.work_date
+    const key = `${id}|${date}`
+    if (!date || lastChecklistFetchRef.current === key) return undefined
+    let cancelled = false
+    taskService
+      .getDailyChecklist(id, date)
+      .then((checklist) => {
+        if (cancelled) return
+        lastChecklistFetchRef.current = key
+        const items = checklist?.items || []
+        const progress =
+          checklist?.progress_percent !== null && checklist?.progress_percent !== undefined
+            ? Number(checklist.progress_percent)
+            : null
+        setDailyChecklist(items)
+        if (progress !== null) {
+          setTask((prev) =>
+            prev && Number(prev.progress_percent ?? 0) !== progress
+              ? { ...prev, progress_percent: progress }
+              : prev
+          )
+          setWorklogForm((prev) => ({
+            ...prev,
+            progress_percent: items.length > 0 ? String(progress) : prev.progress_percent,
+          }))
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [id, task, worklogForm.work_date])
 
   const isLockedForStaff =
     roleName === ROLES.STAFF && task?.status === TASK_STATUS.APPROVED
@@ -203,13 +267,20 @@ export default function TaskDetailPage() {
     return list
   })()
 
-  const totalSubtasks = task?.subtasks?.length || 0
-  const completedSubtasksCount = (task?.subtasks || []).filter((s) => s.is_completed).length
+  const isRoutineTask =
+    task?.work_mode === WORK_MODE.ROUTINE ||
+    task?.project?.project_type === WORK_MODE.ROUTINE
+  const activeChecklist = isRoutineTask ? dailyChecklist : (task?.subtasks || [])
+  const hasSubtasks = activeChecklist.length > 0
+  const totalSubtasks = activeChecklist.length
+  const completedSubtasksCount = activeChecklist.filter((s) => s.is_completed).length
   const hasIncompleteSubtasks = totalSubtasks > 0 && completedSubtasksCount < totalSubtasks
   const remainingSubtasks = Math.max(0, totalSubtasks - completedSubtasksCount)
-  const submitBlockedReason = hasIncompleteSubtasks
-    ? `Semua subtask harus selesai sebelum tugas dikirim untuk persetujuan (${completedSubtasksCount}/${totalSubtasks} selesai, sisa ${remainingSubtasks})`
-    : ''
+  const submitBlockedReason = !hasSubtasks
+    ? 'Subtask wajib diisi minimal 1 sebelum tugas dikirim untuk persetujuan.'
+    : hasIncompleteSubtasks
+      ? `Semua subtask harus selesai sebelum tugas dikirim untuk persetujuan (${completedSubtasksCount}/${totalSubtasks} selesai, sisa ${remainingSubtasks})`
+      : ''
 
   const availableTransitions = (ALLOWED_TASK_TRANSITIONS[task?.status] || []).filter(
     (nextStatus) => {
@@ -221,7 +292,7 @@ export default function TaskDetailPage() {
   )
 
   const openStatusTransition = (nextStatus) => {
-    if (nextStatus === TASK_STATUS.SUBMITTED && hasIncompleteSubtasks) {
+    if (nextStatus === TASK_STATUS.SUBMITTED && (!hasSubtasks || hasIncompleteSubtasks)) {
       toast.error(submitBlockedReason)
       return
     }
@@ -238,7 +309,7 @@ export default function TaskDetailPage() {
 
   const handleConfirmStatusChange = async (e) => {
     e.preventDefault()
-    if (statusModal.targetStatus === TASK_STATUS.SUBMITTED && hasIncompleteSubtasks) {
+    if (statusModal.targetStatus === TASK_STATUS.SUBMITTED && (!hasSubtasks || hasIncompleteSubtasks)) {
       toast.error(submitBlockedReason)
       return
     }
@@ -374,6 +445,13 @@ export default function TaskDetailPage() {
 
   const handleToggleSubtask = async (sub) => {
     try {
+      if (isRoutineTask) {
+        await taskService.updateDailyChecklistItem(task.id, sub.id, {
+          is_completed: !sub.is_completed,
+        })
+        await loadTask()
+        return
+      }
       await taskService.updateSubtask(task.id, sub.id, {
         is_completed: !sub.is_completed,
       })
@@ -407,12 +485,13 @@ export default function TaskDetailPage() {
 
   const handleAddWorklog = async (e) => {
     e.preventDefault()
-    const hasSubtasks = (task?.subtasks || []).length > 0
+    if (!hasSubtasks) {
+      toast.error('Subtask wajib diisi terlebih dahulu sebelum menyimpan catatan kegiatan harian.')
+      return
+    }
     if (worklogForm.mark_submitted && hasSubtasks) {
-      const total = task.subtasks.length
-      const done = task.subtasks.filter((s) => s.is_completed).length
-      if (done < total) {
-        toast.error(`Semua subtask harus selesai sebelum tugas dikirim untuk persetujuan (${done}/${total} selesai, sisa ${total - done})`)
+      if (completedSubtasksCount < totalSubtasks) {
+        toast.error(`Semua subtask harus selesai sebelum tugas dikirim untuk persetujuan (${completedSubtasksCount}/${totalSubtasks} selesai, sisa ${totalSubtasks - completedSubtasksCount})`)
         return
       }
     }
@@ -556,30 +635,10 @@ export default function TaskDetailPage() {
     }
   }
 
-  const handleStartTimer = () => {
-    if (task.status === TASK_STATUS.APPROVED) {
-      toast.error('Tugas yang sudah disetujui tidak bisa ditimer')
-      return
-    }
-    if (timer) {
-      if (timer.taskId !== task.id) {
-        toast.warning(`Timer "${timer.taskTitle}" masih berjalan. Selesaikan atau tutup dulu popup timer.`)
-        setViewMode('compact')
-      } else {
-        setViewMode('compact')
-      }
-      return
-    }
-    startTimer(task)
-    toast.info(`Stopwatch dimulai: ${task.title}`)
-  }
-
   if (loading) return <LoadingSpinner label="Memuat detail tugas..." />
   if (error) return <AlertBanner message={error} onRetry={loadTask} />
   if (!task) return null
 
-  const actualMins = task.actual_minutes ?? task.actual_duration_minutes ?? 0
-  const hasSubtasks = (task.subtasks || []).length > 0
   const isTaskAssignee = Boolean(user?.id_nik && task.assignee_id && task.assignee_id === user.id_nik)
   const canUploadEvidence = isTaskAssignee && task.status !== TASK_STATUS.APPROVED
   const taskAttachments = task.attachments || []
@@ -620,11 +679,6 @@ export default function TaskDetailPage() {
         </div>
 
         <div className={pageStyles.headerActions}>
-          {task.status !== TASK_STATUS.APPROVED && (
-            <Button size="sm" variant="secondary" onClick={handleStartTimer}>
-              <Clock size={15} /> {timer?.taskId === task.id ? 'Lihat Timer' : 'Mulai Timer'}
-            </Button>
-          )}
           {canEditTask && (
             <Button size="sm" variant="secondary" onClick={openEditTask}>
               <Pencil size={15} /> Ubah Tugas
@@ -632,7 +686,7 @@ export default function TaskDetailPage() {
           )}
           {availableTransitions.map((nextStatus) => {
             const meta = TASK_STATUS_META[nextStatus]
-            const isSubmitBlocked = nextStatus === TASK_STATUS.SUBMITTED && hasIncompleteSubtasks
+            const isSubmitBlocked = nextStatus === TASK_STATUS.SUBMITTED && (!hasSubtasks || hasIncompleteSubtasks)
             const variant =
               nextStatus === TASK_STATUS.APPROVED || nextStatus === TASK_STATUS.SUBMITTED
                 ? 'primary'
@@ -665,22 +719,6 @@ export default function TaskDetailPage() {
         </div>
       </div>
 
-      {timer?.taskId === task.id && (
-        <div className={pageStyles.itemCard} style={{ marginBottom: 'var(--space-4)' }}>
-          <div className={pageStyles.rowBetween}>
-            <div>
-              <strong>{timer.paused ? 'Stopwatch dijeda' : 'Stopwatch berjalan'}</strong>
-              <span className={pageStyles.muted} style={{ marginLeft: 10 }}>
-                {formatTimerHMS(elapsedSeconds)} · popup timer tetap mengikuti saat Anda membuka menu lain.
-              </span>
-            </div>
-            <Button size="sm" variant="secondary" onClick={() => setViewMode('fullscreen')}>
-              Selesaikan &amp; Simpan
-            </Button>
-          </div>
-        </div>
-      )}
-
       {task.status === TASK_STATUS.REVISION && (
         <AlertBanner
           tone="warning"
@@ -700,12 +738,6 @@ export default function TaskDetailPage() {
               <div>
                 <div className={pageStyles.muted}>Deadline</div>
                 <strong>{formatDate(task.deadline)}</strong>
-              </div>
-              <div>
-                <div className={pageStyles.muted}>Perkiraan vs Kenyataan</div>
-                <strong>
-                  {formatMinutes(task.estimated_minutes)} / {formatMinutes(actualMins)}
-                </strong>
               </div>
               <div>
                 <div className={pageStyles.muted}>Progress Saat Ini</div>
@@ -740,26 +772,38 @@ export default function TaskDetailPage() {
             </div>
           </Card>
 
-          {/* Subtasks / Tindak Lanjut Checklist (matching MockUp strikethrough behavior) */}
+          {/* Subtasks / Checklist harian rutin + carry-over */}
           <Card
-            title="Daftar Subtask / Tindak Lanjut"
+            title={isRoutineTask ? 'Checklist Harian (Rutin)' : 'Daftar Subtask / Tindak Lanjut'}
             subtitle={
-              hasSubtasks
-                ? `${completedSubtasksCount} dari ${task.subtasks.length} selesai - progres otomatis dari subtask`
-                : 'Opsional: tambahkan langkah kerja, lalu centang saat selesai'
+              isRoutineTask
+                ? `Tanggal ${formatDate(worklogForm.work_date)} · ${completedSubtasksCount} dari ${totalSubtasks} selesai · item belum selesai dibawa ke hari berikutnya`
+                : hasSubtasks
+                  ? `${completedSubtasksCount} dari ${totalSubtasks} selesai - progres otomatis dari subtask`
+                  : 'Wajib: tambahkan minimal 1 subtask, lalu centang saat selesai'
             }
           >
             <div className={pageStyles.stack}>
+              {!hasSubtasks && task.status !== TASK_STATUS.APPROVED && (
+                <AlertBanner
+                  tone="warning"
+                  message="Subtask wajib diisi minimal 1 terlebih dahulu. Progres tugas akan terisi otomatis sesuai subtask yang dicentang."
+                />
+              )}
               {hasIncompleteSubtasks && task.status !== TASK_STATUS.APPROVED && (
                 <AlertBanner
                   tone="warning"
                   message={`Tugas belum bisa dikirim untuk persetujuan. Selesaikan semua subtask terlebih dahulu (${completedSubtasksCount}/${totalSubtasks} selesai, sisa ${remainingSubtasks}).`}
                 />
               )}
-              {(!task.subtasks || task.subtasks.length === 0) ? (
-                <p className={pageStyles.muted}>Belum ada subtask.</p>
+              {!hasSubtasks ? (
+                <p className={pageStyles.muted}>
+                  {isRoutineTask
+                    ? 'Belum ada item rutin. Tambahkan item template di bawah untuk checklist harian.'
+                    : 'Belum ada subtask.'}
+                </p>
               ) : (
-                task.subtasks.map((sub) => (
+                activeChecklist.map((sub) => (
                   <div
                     key={sub.id}
                     className={pageStyles.rowBetween}
@@ -788,17 +832,27 @@ export default function TaskDetailPage() {
                         onChange={() => handleToggleSubtask(sub)}
                       />
                       <span>{sub.title}</span>
+                      {sub.is_carry_over && (
+                        <Badge tone="warning" soft>
+                          Tertunda sejak {formatDate(sub.carry_from_date || worklogForm.work_date)}
+                        </Badge>
+                      )}
                     </label>
-                    {!isLockedForStaff && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSubtask(sub.id)}
-                        aria-label="Hapus subtask"
-                        style={{ color: 'var(--color-text-secondary)' }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
+                    {!isLockedForStaff &&
+                      (!isRoutineTask || (!sub.is_carry_over && sub.template_subtask_id)) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleDeleteSubtask(
+                              isRoutineTask ? sub.template_subtask_id : sub.id
+                            )
+                          }
+                          aria-label="Hapus subtask"
+                          style={{ color: 'var(--color-text-secondary)' }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                   </div>
                 ))
               )}
@@ -807,7 +861,11 @@ export default function TaskDetailPage() {
                 <form onSubmit={handleAddSubtask} className={pageStyles.rowGap}>
                   <div style={{ flex: 1 }}>
                     <Input
-                      placeholder="+ Tambah subtask / tindak lanjut baru..."
+                      placeholder={
+                        isRoutineTask
+                          ? '+ Tambah item rutin (dikerjakan tiap hari)...'
+                          : '+ Tambah subtask / tindak lanjut baru...'
+                      }
                       value={newSubtask}
                       onChange={(e) => setNewSubtask(e.target.value)}
                     />
@@ -824,14 +882,8 @@ export default function TaskDetailPage() {
           {canCreateWorklog && (
               <Card
               title="Catatan Kegiatan Harian pada Tugas ini"
-              subtitle="Pencatatan manual tanpa timer, atau gunakan tombol Mulai Timer."
+              subtitle="Progres otomatis mengikuti checklist subtask yang dicentang."
             >
-              {timer?.taskId === task.id && (
-                <AlertBanner
-                  tone="info"
-                  message="Stopwatch tugas ini sedang berjalan pada popup timer. Anda dapat menyimpan sesi langsung dari popup timer agar durasinya tercatat otomatis."
-                />
-              )}
               {worklogWarnings.map((w, i) => (
                 <div key={i} style={{ marginBottom: 'var(--space-3)' }}>
                   <AlertBanner tone="warning" message={w} />
@@ -844,17 +896,6 @@ export default function TaskDetailPage() {
                   value={worklogForm.work_date}
                   onChange={(e) =>
                     setWorklogForm((f) => ({ ...f, work_date: e.target.value }))
-                  }
-                  required
-                />
-                <Input
-                  label="Durasi (menit)"
-                  type="number"
-                  min={1}
-                  max={1440}
-                  value={worklogForm.duration_minutes}
-                  onChange={(e) =>
-                    setWorklogForm((f) => ({ ...f, duration_minutes: e.target.value }))
                   }
                   required
                 />
@@ -913,18 +954,18 @@ export default function TaskDetailPage() {
                   />
                 </div>
                 <div className={pageStyles.fullSpan}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: hasIncompleteSubtasks ? 0.6 : 1 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: (!hasSubtasks || hasIncompleteSubtasks) ? 0.6 : 1 }}>
                     <input
                       type="checkbox"
                       checked={worklogForm.mark_submitted}
-                      disabled={hasIncompleteSubtasks}
+                      disabled={!hasSubtasks || hasIncompleteSubtasks}
                       onChange={(e) =>
                         setWorklogForm((f) => ({ ...f, mark_submitted: e.target.checked }))
                       }
                     />
                     <span>Sekaligus kirim tugas untuk direview</span>
                   </label>
-                  {hasIncompleteSubtasks && (
+                  {(!hasSubtasks || hasIncompleteSubtasks) && (
                     <p className={pageStyles.muted} style={{ marginTop: 6, fontSize: 'var(--font-size-xs)' }}>
                       {submitBlockedReason}
                     </p>
@@ -949,7 +990,21 @@ export default function TaskDetailPage() {
             ) : (
               <div className={pageStyles.stack}>
                 {task.worklogs.map((w) => (
-                  <div key={w.id} className={pageStyles.itemCard}>
+                  <div
+                    key={w.id}
+                    className={pageStyles.itemCard}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedWorklog(w)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setSelectedWorklog(w)
+                      }
+                    }}
+                    style={{ cursor: 'pointer' }}
+                    title="Klik untuk lihat detail worklog"
+                  >
                     <div className={pageStyles.rowBetween}>
                       <strong>
                         {formatDate(w.work_date)} · {formatMinutes(w.duration_minutes)}
@@ -983,7 +1038,11 @@ export default function TaskDetailPage() {
                       </div>
                     )}
                     {canReviewWorklog && w.approval_status !== WORKLOG_APPROVAL_STATUS.APPROVED && (
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                      <div
+                        style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                      >
                         <Button
                           size="sm"
                           variant="secondary"
@@ -1298,17 +1357,6 @@ export default function TaskDetailPage() {
           </Select>
 
           <Input
-            label="Estimasi (menit)"
-            type="number"
-            min={0}
-            max={100000}
-            value={editForm.estimated_minutes}
-            onChange={(e) =>
-              setEditForm((f) => ({ ...f, estimated_minutes: e.target.value }))
-            }
-          />
-
-          <Input
             label="Tanggal Mulai"
             type="date"
             value={editForm.start_date}
@@ -1390,6 +1438,120 @@ export default function TaskDetailPage() {
             onChange={(e) => setResultSummary(e.target.value)}
           />
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(selectedWorklog)}
+        onClose={() => setSelectedWorklog(null)}
+        title="Detail Worklog"
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={() => setSelectedWorklog(null)}>
+            Tutup
+          </Button>
+        }
+      >
+        {selectedWorklog && (
+          <div className={detailStyles.detailStack}>
+            <section className={detailStyles.section}>
+              <h4 className={detailStyles.sectionTitle}>Ringkasan Worklog</h4>
+              <div className={detailStyles.metaGrid}>
+                <div className={detailStyles.metaItem}>
+                  <span className={detailStyles.metaLabel}>Tanggal</span>
+                  <span className={detailStyles.metaValue}>{formatDate(selectedWorklog.work_date)}</span>
+                </div>
+                <div className={detailStyles.metaItem}>
+                  <span className={detailStyles.metaLabel}>Durasi</span>
+                  <span className={detailStyles.metaValue}>{formatMinutes(selectedWorklog.duration_minutes)}</span>
+                </div>
+                <div className={detailStyles.metaItem}>
+                  <span className={detailStyles.metaLabel}>Progress</span>
+                  <span className={detailStyles.metaValue}>{selectedWorklog.progress_percent}%</span>
+                </div>
+                <div className={detailStyles.metaItem}>
+                  <span className={detailStyles.metaLabel}>Status</span>
+                  <span className={detailStyles.metaValue}>
+                    <StatusBadge status={selectedWorklog.approval_status} type="worklog" />
+                  </span>
+                </div>
+              </div>
+              <div className={detailStyles.metaItem}>
+                <span className={detailStyles.metaLabel}>Dicatat oleh</span>
+                <span className={detailStyles.metaValueMuted}>
+                  {selectedWorklog.user?.nama_karyawan || selectedWorklog.user_id || '-'}
+                </span>
+              </div>
+            </section>
+
+            <section className={detailStyles.section}>
+              <h4 className={detailStyles.sectionTitle}>Catatan Pekerjaan</h4>
+              <div className={detailStyles.fieldBlock}>
+                <span className={detailStyles.fieldLabel}>Uraian Pekerjaan</span>
+                <p className={[
+                  detailStyles.fieldText,
+                  !selectedWorklog.description ? detailStyles.fieldTextEmpty : '',
+                ].filter(Boolean).join(' ')}>
+                  {selectedWorklog.description || 'Tidak ada uraian.'}
+                </p>
+              </div>
+              <div className={detailStyles.fieldBlock}>
+                <span className={detailStyles.fieldLabel}>Kendala</span>
+                <p className={[
+                  detailStyles.fieldText,
+                  selectedWorklog.obstacles ? detailStyles.fieldTextObstacle : detailStyles.fieldTextEmpty,
+                ].filter(Boolean).join(' ')}>
+                  {selectedWorklog.obstacles || 'Tidak ada kendala.'}
+                </p>
+              </div>
+              <div className={detailStyles.fieldBlock}>
+                <span className={detailStyles.fieldLabel}>Pengingat Berikutnya</span>
+                <p className={[
+                  detailStyles.fieldText,
+                  !selectedWorklog.next_reminder ? detailStyles.fieldTextEmpty : '',
+                ].filter(Boolean).join(' ')}>
+                  {selectedWorklog.next_reminder || 'Tidak ada pengingat.'}
+                </p>
+              </div>
+            </section>
+
+            {Array.isArray(selectedWorklog.dailyChecks) && selectedWorklog.dailyChecks.length > 0 && (
+              <section className={detailStyles.section}>
+                <h4 className={detailStyles.sectionTitle}>Checklist Harian</h4>
+                <div className={detailStyles.checkList}>
+                  {[...selectedWorklog.dailyChecks]
+                    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+                    .map((item) => (
+                      <div key={item.id} className={detailStyles.checkRow}>
+                        <span>{item.is_completed ? '☑' : '☐'}</span>
+                        <span className={item.is_completed ? detailStyles.checkDone : undefined}>
+                          {item.title}
+                        </span>
+                        {item.is_carry_over && (
+                          <Badge tone="warning" soft>
+                            Tertunda
+                          </Badge>
+                        )}
+                      </div>
+                    ))}
+                </div>
+              </section>
+            )}
+
+            {selectedWorklog.review_note && (
+              <section className={detailStyles.section}>
+                <h4 className={detailStyles.sectionTitle}>Catatan Review</h4>
+                <div className={detailStyles.reviewNote}>
+                  {selectedWorklog.review_note}
+                  {selectedWorklog.reviewer?.nama_karyawan && (
+                    <span className={detailStyles.reviewAuthor}>
+                      {selectedWorklog.reviewer.nama_karyawan}
+                    </span>
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
       </Modal>
 
       <Modal

@@ -104,6 +104,7 @@ export default function SpacesPage() {
     status: PROJECT_STATUS.ACTIVE,
   })
   const [savingEditProj, setSavingEditProj] = useState(false)
+  const [boardWarning, setBoardWarning] = useState({ open: false, title: '', message: '' })
   // Langkah 2 (khusus project 🔁 Rutin): pilih template aktivitas
   const [templateProject, setTemplateProject] = useState(null)
 
@@ -188,14 +189,32 @@ export default function SpacesPage() {
 
   const changeBoardTaskStatus = async (task, nextStatus) => {
     if (!task || task.status === nextStatus) return
+    const currentLabel = TASK_STATUS_META[task.status]?.label || task.status
+    const nextLabel = TASK_STATUS_META[nextStatus]?.label || nextStatus
+    const progress = Number(task.progress_percent ?? 0)
+
     if (!(ALLOWED_TASK_TRANSITIONS[task.status] || []).includes(nextStatus)) {
-      toast.warning(
-        `Status tidak dapat diubah dari ${TASK_STATUS_META[task.status]?.label || task.status} ke ${TASK_STATUS_META[nextStatus]?.label || nextStatus}.`,
-      )
+      setBoardWarning({
+        open: true,
+        title: 'Tidak Dapat Memindahkan Status',
+        message: `Tugas "${task.title}" tidak dapat dipindahkan langsung dari ${currentLabel} ke ${nextLabel}. Ikuti alur status yang berlaku.`,
+      })
+      return
+    }
+    if ([TASK_STATUS.SUBMITTED, TASK_STATUS.APPROVED].includes(nextStatus) && progress < 100) {
+      setBoardWarning({
+        open: true,
+        title: 'Tugas Belum Selesai',
+        message: `Tugas "${task.title}" belum selesai (progres saat ini ${progress}%). Selesaikan dulu sampai 100% sebelum dipindahkan ke ${nextLabel}.`,
+      })
       return
     }
     if (nextStatus === TASK_STATUS.REVISION) {
-      toast.warning('Buka detail tugas untuk mengisi catatan perbaikan sebelum mengembalikan tugas')
+      setBoardWarning({
+        open: true,
+        title: 'Perlu Catatan Revisi',
+        message: `Buka detail tugas "${task.title}" untuk mengisi catatan perbaikan sebelum mengembalikan tugas ke status Revisi.`,
+      })
       return
     }
     try {
@@ -203,10 +222,14 @@ export default function SpacesPage() {
         status: nextStatus,
         progress_percent: nextStatus === TASK_STATUS.APPROVED ? 100 : task.progress_percent,
       })
-      toast.success(`Status diubah ke ${TASK_STATUS_META[nextStatus]?.label || nextStatus}`)
+      toast.success(`Status diubah ke ${nextLabel}`)
       loadData()
     } catch (err) {
-      toast.error(err.userMessage || 'Gagal mengubah status task')
+      setBoardWarning({
+        open: true,
+        title: 'Tidak Dapat Mengubah Status',
+        message: err.userMessage || 'Gagal mengubah status task',
+      })
     }
   }
 
@@ -1402,6 +1425,20 @@ export default function SpacesPage() {
             )}
           </div>
         </div>
+      </Modal>
+
+      <Modal
+        open={boardWarning.open}
+        onClose={() => setBoardWarning({ open: false, title: '', message: '' })}
+        title={boardWarning.title || 'Peringatan Status'}
+        size="sm"
+        footer={
+          <Button onClick={() => setBoardWarning({ open: false, title: '', message: '' })}>
+            Mengerti
+          </Button>
+        }
+      >
+        <p style={{ margin: 0, lineHeight: 1.6 }}>{boardWarning.message}</p>
       </Modal>
 
       {/* Langkah 2 (khusus project 🔁): pilih aktivitas dari template */}
