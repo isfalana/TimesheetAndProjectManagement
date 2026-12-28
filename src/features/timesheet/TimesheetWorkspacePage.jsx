@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Download,
   Flag,
   Kanban,
   List,
@@ -28,7 +27,6 @@ import {
 } from '@/lib/format'
 import {
   projectService,
-  reportService,
   taskService,
   unitService,
   userService,
@@ -93,31 +91,52 @@ export default function TimesheetWorkspacePage() {
     const currentLabel = TASK_STATUS_META[task.status]?.label || task.status
     const nextLabel = TASK_STATUS_META[nextStatus]?.label || nextStatus
     const progress = Number(task.progress_percent ?? 0)
+    const isReviewer = roleName === ROLES.ADMIN || roleName === ROLES.KEPALA_UNIT
 
-    if (!(ALLOWED_TASK_TRANSITIONS[task.status] || []).includes(nextStatus)) {
+    if (!isReviewer && [TASK_STATUS.APPROVED, TASK_STATUS.REVISION].includes(nextStatus)) {
       setBoardWarning({
         open: true,
-        title: 'Tidak Dapat Memindahkan Status',
-        message: `Tugas "${task.title}" tidak dapat dipindahkan langsung dari ${currentLabel} ke ${nextLabel}. Ikuti alur status yang berlaku.`,
+        title: 'Akses Tidak Tersedia',
+        message: `Sebagai Staf, Anda tidak memiliki akses untuk memindahkan tugas "${task.title}" ke status ${nextLabel}. Status tersebut hanya dapat ditetapkan oleh Kepala Unit atau Administrator setelah tugas dikirim.`,
       })
       return
     }
+
+    const allowedForRole = (ALLOWED_TASK_TRANSITIONS[task.status] || []).filter((st) =>
+      isReviewer ? true : ![TASK_STATUS.APPROVED, TASK_STATUS.REVISION].includes(st),
+    )
+    if (!allowedForRole.includes(nextStatus)) {
+      const allowedLabels = allowedForRole
+        .map((st) => TASK_STATUS_META[st]?.label || st)
+        .join(', ')
+      setBoardWarning({
+        open: true,
+        title: 'Alur Status Tidak Sesuai',
+        message: allowedLabels
+          ? `Tugas "${task.title}" saat ini berstatus ${currentLabel} dan tidak dapat dipindahkan langsung ke ${nextLabel}. Status tujuan yang diperbolehkan untuk Anda dari ${currentLabel}: ${allowedLabels}.`
+          : `Tugas "${task.title}" saat ini berstatus ${currentLabel}. Tidak ada perpindahan status lanjutan yang dapat Anda lakukan dari status ini.`,
+      })
+      return
+    }
+
     if ([TASK_STATUS.SUBMITTED, TASK_STATUS.APPROVED].includes(nextStatus) && progress < 100) {
       setBoardWarning({
         open: true,
         title: 'Tugas Belum Selesai',
-        message: `Tugas "${task.title}" belum selesai (progres saat ini ${progress}%). Selesaikan dulu sampai 100% sebelum dipindahkan ke ${nextLabel}.`,
+        message: `Tugas "${task.title}" belum selesai (progres saat ini ${progress}%). Buka detail tugas dan selesaikan semua subtask hingga progres mencapai 100% sebelum memindahkan ke ${nextLabel}.`,
       })
       return
     }
+
     if (nextStatus === TASK_STATUS.REVISION) {
       setBoardWarning({
         open: true,
         title: 'Perlu Catatan Revisi',
-        message: `Buka detail tugas "${task.title}" untuk mengisi catatan perbaikan sebelum mengembalikan tugas ke status Revisi.`,
+        message: `Untuk mengembalikan tugas "${task.title}" ke status Revisi, silakan buka halaman detail tugas lalu isi catatan perbaikan agar staf mengetahui bagian yang harus diperbaiki.`,
       })
       return
     }
+
     try {
       await taskService.changeStatus(task.id, {
         status: nextStatus,
@@ -296,13 +315,6 @@ export default function TimesheetWorkspacePage() {
 
         <div className={pageStyles.headerActions}>
           <AvatarStack names={teamNames} max={4} size={28} />
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => reportService.exportCsv({ type: 'worklogs', start_date: weekStart, end_date: weekEnd })}
-          >
-            <Download size={14} /> Ekspor
-          </Button>
         </div>
       </div>
 

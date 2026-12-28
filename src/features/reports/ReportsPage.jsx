@@ -188,42 +188,90 @@ export default function ReportsPage() {
         return
       }
 
+      const escapeHtml = (value) =>
+        String(value ?? '-')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+
       const { headers, rows } = buildExportRows()
       const periodText = [
         exportMeta.periodLabel,
         filters.start_date ? `dari ${formatDate(filters.start_date)}` : null,
         filters.end_date ? `sampai ${formatDate(filters.end_date)}` : null,
       ].filter(Boolean).join(' ')
-      const filterText = [
-        exportMeta.unitName ? `Unit: ${exportMeta.unitName}` : 'Unit: Semua',
-        exportMeta.projectName ? `Proyek: ${exportMeta.projectName}` : null,
-        exportMeta.userName ? `Pegawai: ${exportMeta.userName}` : null,
-      ].filter(Boolean).join(' | ')
+      const metaItems = [
+        { label: 'Periode', value: periodText || '-' },
+        { label: 'Unit', value: exportMeta.unitName || 'Semua Unit' },
+        { label: 'Proyek', value: exportMeta.projectName || 'Semua Proyek' },
+        { label: 'Pegawai', value: exportMeta.userName || 'Semua Pegawai' },
+        { label: 'Tanggal Cetak', value: formatDate(new Date().toISOString()) },
+        { label: 'Total Baris', value: `${rows.length} data` },
+      ]
 
-      const summaryHtml = tab === 'tasks' && data?.summary
-        ? `<div class="summary"><div class="card"><div class="label">Total Tugas</div><div class="value">${data.summary.total_tasks}</div></div><div class="card"><div class="label">Estimasi / Realisasi</div><div class="value">${formatMinutes(data.summary.total_estimated_minutes)} / ${formatMinutes(data.summary.total_actual_minutes)}</div></div><div class="card"><div class="label">Melewati Deadline</div><div class="value danger">${data.summary.overdue_count}</div></div></div>`
+      const summaryCards = tab === 'tasks' && data?.summary
+        ? [
+            { label: 'Total Tugas', value: data.summary.total_tasks, tone: '' },
+            { label: 'Estimasi / Realisasi', value: `${formatMinutes(data.summary.total_estimated_minutes)} / ${formatMinutes(data.summary.total_actual_minutes)}`, tone: '' },
+            { label: 'Melewati Deadline', value: data.summary.overdue_count, tone: 'danger' },
+          ]
         : tab === 'worklogs' && data?.summary
-          ? `<div class="summary"><div class="card"><div class="label">Total Worklog</div><div class="value">${data.summary.total_worklogs}</div></div><div class="card"><div class="label">Total Jam Kerja</div><div class="value">${formatMinutes(data.summary.total_minutes)}</div></div><div class="card"><div class="label">Pegawai Aktif</div><div class="value">${data.summary.unique_users}</div></div></div>`
-          : ''
+          ? [
+              { label: 'Total Worklog', value: data.summary.total_worklogs, tone: '' },
+              { label: 'Total Jam Kerja', value: formatMinutes(data.summary.total_minutes), tone: '' },
+              { label: 'Pegawai Aktif', value: data.summary.unique_users, tone: '' },
+            ]
+          : []
 
-      const tableHtml = `<table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map((r, i) => `<tr class="${i % 2 ? 'alt' : ''}">${r.map((c) => `<td>${String(c ?? '-')}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${headers.length}" class="empty">Tidak ada data</td></tr>`}</tbody></table>`
-      const html = `<!doctype html><html><head><meta charset="utf-8"/><title>${exportMeta.title}</title><style>
-        body{font-family:Arial,Helvetica,sans-serif;color:#1e1e2f;margin:24px;}
-        h1{margin:0 0 4px;font-size:22px;color:#6C3F99;} .sub{color:#666;margin:0 0 4px;font-size:12px;}
-        .meta{margin:10px 0 16px;font-size:12px;color:#444;}
-        .summary{display:flex;gap:12px;margin:0 0 16px;}.card{border:1px solid #e5e7eb;border-radius:10px;padding:10px 14px;min-width:160px;background:#faf8fc;}
-        .label{font-size:11px;color:#666;margin-bottom:4px}.value{font-size:20px;font-weight:700;color:#1e1e2f}.danger{color:#dc2626}
-        table{width:100%;border-collapse:collapse;font-size:11px;} th{background:#6C3F99;color:#fff;padding:8px 6px;text-align:left;border:1px solid #6C3F99;}
-        td{padding:7px 6px;border:1px solid #e5e7eb;vertical-align:top;} .alt td{background:#f8f5fb;} .empty{text-align:center;color:#888;padding:18px;}
-        .footer{margin-top:14px;font-size:10px;color:#888;}
-        @media print{body{margin:10mm;}}
+      const summaryHtml = summaryCards.length
+        ? `<div class="summary">${summaryCards.map((c) => `<div class="card"><div class="label">${escapeHtml(c.label)}</div><div class="value ${c.tone}">${escapeHtml(c.value)}</div></div>`).join('')}</div>`
+        : ''
+
+      const metaHtml = `<div class="meta-grid">${metaItems.map((m) => `<div class="meta-item"><span class="meta-label">${escapeHtml(m.label)}</span><span class="meta-value">${escapeHtml(m.value)}</span></div>`).join('')}</div>`
+
+      const tableHtml = `<table><thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map((r, i) => `<tr class="${i % 2 ? 'alt' : ''}">${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${headers.length}" class="empty">Tidak ada data untuk filter ini</td></tr>`}</tbody></table>`
+      const isExcel = exportFormat === 'excel'
+      const html = `<!doctype html><html${isExcel ? ' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"' : ''}><head><meta charset="utf-8"/><title>${escapeHtml(exportMeta.title)}</title><style>
+        @page { size: landscape; margin: 12mm; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Arial, Helvetica, sans-serif; color: #1e1e2f; margin: 24px; background: #fff; }
+        .header { border-bottom: 3px solid #6C3F99; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; }
+        .brand { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6C3F99; margin-bottom: 4px; }
+        h1 { margin: 0; font-size: 22px; color: #1e1e2f; }
+        .sub { color: #64748b; margin: 4px 0 0; font-size: 12px; }
+        .meta-grid { display: flex; flex-wrap: wrap; gap: 8px 18px; background: #f8f5fb; border: 1px solid #e9e0f5; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 11px; }
+        .meta-item { min-width: 140px; }
+        .meta-label { display: block; color: #64748b; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 2px; }
+        .meta-value { font-weight: 600; color: #1e1e2f; }
+        .summary { display: flex; gap: 12px; margin: 0 0 16px; }
+        .card { flex: 1; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; background: #ffffff; }
+        .label { font-size: 11px; color: #64748b; margin-bottom: 4px; }
+        .value { font-size: 18px; font-weight: 700; color: #1e1e2f; }
+        .danger { color: #dc2626; }
+        table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        th { background: #6C3F99; color: #ffffff; padding: 8px 7px; text-align: left; border: 1px solid #5b3384; font-weight: 600; }
+        td { padding: 7px; border: 1px solid #e2e8f0; vertical-align: top; color: #1e293b; }
+        .alt td { background: #faf8fc; }
+        .empty { text-align: center; color: #64748b; padding: 20px; font-style: italic; }
+        .footer { margin-top: 14px; padding-top: 8px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #64748b; display: flex; justify-content: space-between; }
+        @media print { body { margin: 0; } .card, .meta-grid { break-inside: avoid; } thead { display: table-header-group; } tr { break-inside: avoid; } }
       </style></head><body>
-        <h1>${exportMeta.title}</h1>
-        <p class="sub">Sistem Timesheet - RS Permata Cirebon</p>
-        <div class="meta">${periodText ? `Periode: ${periodText}<br/>` : ''}${filterText}<br/>Dicetak: ${formatDate(new Date().toISOString())}</div>
+        <div class="header">
+          <div>
+            <div class="brand">RS Permata Cirebon</div>
+            <h1>${escapeHtml(exportMeta.title)}</h1>
+            <p class="sub">Sistem Timesheet &amp; Manajemen Proyek</p>
+          </div>
+          <div class="sub">Dicetak ${escapeHtml(formatDate(new Date().toISOString()))}</div>
+        </div>
+        ${metaHtml}
         ${summaryHtml}
         ${tableHtml}
-        <div class="footer">Dokumen ini dihasilkan dari sistem timesheet.</div>
+        <div class="footer">
+          <span>Dokumen dihasilkan otomatis dari Sistem Timesheet RS Permata Cirebon.</span>
+          <span>Total: ${rows.length} baris</span>
+        </div>
       </body></html>`
 
       if (exportFormat === 'pdf') {
@@ -232,13 +280,14 @@ export default function ReportsPage() {
           toast.error('Popup diblokir browser. Izinkan popup untuk ekspor PDF.')
           return
         }
+        win.document.open()
         win.document.write(html)
         win.document.close()
         win.focus()
         setTimeout(() => { win.print() }, 400)
         toast.success('Laporan PDF siap dicetak/disimpan')
       } else {
-        const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' })
+        const blob = new Blob([`\uFEFF${html}`], { type: 'application/vnd.ms-excel;charset=utf-8;' })
         const url = window.URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
