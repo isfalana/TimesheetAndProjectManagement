@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/app/providers/authContext'
 import { ROLES } from '@/constants/roles'
-import { TASK_STATUS } from '@/constants/statuses'
+import { ALLOWED_TASK_TRANSITIONS, TASK_STATUS, TASK_STATUS_META } from '@/constants/statuses'
 import {
   addDaysToDateStr,
   formatDate,
@@ -34,7 +34,7 @@ import {
   userService,
   worklogService,
 } from '@/services/api'
-import { AlertBanner, EmptyState, LoadingSpinner } from '@/components/feedback'
+import { AlertBanner, EmptyState, LoadingSpinner, useToast } from '@/components/feedback'
 import {
   Avatar,
   AvatarStack,
@@ -58,6 +58,7 @@ const STATUS_GROUP_ORDER = [
 export default function TimesheetWorkspacePage() {
   const { roleName } = useAuth()
   const location = useLocation()
+  const toast = useToast()
 
   const [view, setView] = useState('grid') // 'grid' | 'list' | 'board'
   const [weekMonday, setWeekMonday] = useState(() => getMondayOfWeek(getTodayDateInput()))
@@ -85,6 +86,60 @@ export default function TimesheetWorkspacePage() {
 
   // Selected Cell Read-Only Detail Modal: { task, dateIso }
   const [selectedCell, setSelectedCell] = useState(null)
+  const [boardWarning, setBoardWarning] = useState({ open: false, title: '', message: '' })
+
+  const changeBoardTaskStatus = async (task, nextStatus) => {
+    if (!task || task.status === nextStatus) return
+    const currentLabel = TASK_STATUS_META[task.status]?.label || task.status
+    const nextLabel = TASK_STATUS_META[nextStatus]?.label || nextStatus
+    const progress = Number(task.progress_percent ?? 0)
+
+    if (!(ALLOWED_TASK_TRANSITIONS[task.status] || []).includes(nextStatus)) {
+      setBoardWarning({
+        open: true,
+        title: 'Tidak Dapat Memindahkan Status',
+        message: `Tugas "${task.title}" tidak dapat dipindahkan langsung dari ${currentLabel} ke ${nextLabel}. Ikuti alur status yang berlaku.`,
+      })
+      return
+    }
+    if ([TASK_STATUS.SUBMITTED, TASK_STATUS.APPROVED].includes(nextStatus) && progress < 100) {
+      setBoardWarning({
+        open: true,
+        title: 'Tugas Belum Selesai',
+        message: `Tugas "${task.title}" belum selesai (progres saat ini ${progress}%). Selesaikan dulu sampai 100% sebelum dipindahkan ke ${nextLabel}.`,
+      })
+      return
+    }
+    if (nextStatus === TASK_STATUS.REVISION) {
+      setBoardWarning({
+        open: true,
+        title: 'Perlu Catatan Revisi',
+        message: `Buka detail tugas "${task.title}" untuk mengisi catatan perbaikan sebelum mengembalikan tugas ke status Revisi.`,
+      })
+      return
+    }
+    try {
+      await taskService.changeStatus(task.id, {
+        status: nextStatus,
+        progress_percent: nextStatus === TASK_STATUS.APPROVED ? 100 : task.progress_percent,
+      })
+      toast.success(`Status diubah ke ${nextLabel}`)
+      loadData()
+    } catch (err) {
+      setBoardWarning({
+        open: true,
+        title: 'Tidak Dapat Mengubah Status',
+        message: err.userMessage || 'Gagal mengubah status task',
+      })
+    }
+  }
+
+  const handleBoardDrop = (e, nextStatus) => {
+    e.preventDefault()
+    const taskId = e.dataTransfer.getData('text/task-id')
+    if (!taskId) return
+    changeBoardTaskStatus(tasks.find((item) => item.id === taskId), nextStatus)
+  }
 
   const taskDetailState = {
     from: location.pathname + location.search,
@@ -632,7 +687,24 @@ export default function TimesheetWorkspacePage() {
             {STATUS_GROUP_ORDER.map((colStatus) => {
               const colTasks = tasks.filter((t) => t.status === colStatus)
               return (
-                <div key={colStatus} className={styles.boardCol}>
+                <div
+                  key={colStatus}
+                  className={styles.boardCol}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    e.dataTransfer.dropEffect = 'move'
+                    e.currentTarget.style.backgroundColor = 'rgba(108,63,153,0.08)'
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget)) {
+                      e.currentTarget.style.backgroundColor = ''
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.currentTarget.style.backgroundColor = ''
+                    handleBoardDrop(e, colStatus)
+                  }}
+                >
                   <div className={styles.boardColHeader}>
                     <StatusBadge status={colStatus} />
                     <span style={{ color: 'var(--color-text-secondary)' }}>
@@ -643,7 +715,15 @@ export default function TimesheetWorkspacePage() {
                   {colTasks.map((t) => {
                     const mins = t.actual_minutes ?? t.actual_duration_minutes ?? 0
                     return (
-                      <div key={t.id} className={styles.boardCard}>
+                      <div
+                        key={t.id}
+                        className={styles.boardCard}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/task-id', t.id)
+                          e.dataTransfer.effectAllowed = 'move'
+                        }}
+                      >
                         <div className={pageStyles.rowBetween}>
                           <PriorityBadge priority={t.priority} />
                           <span style={{ fontSize: 'var(--font-size-2xs)', color: 'var(--color-text-secondary)' }}>
@@ -674,6 +754,19 @@ export default function TimesheetWorkspacePage() {
                           </span>
                           <Flag size={12} style={{ color: 'var(--color-text-secondary)' }} />
                         </div>
+
+                        <select
+                          className={styles.mobileStatusSelect}
+                          aria-label={`Ubah status ${t.title}`}
+                          value={t.status}
+                          onChange={(e) => changeBoardTaskStatus(t, e.target.value)}
+                        >
+                          {Object.entries(TASK_STATUS_META).map(([key, item]) => (
+                            <option key={key} value={key}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     )
                   })}
@@ -813,6 +906,20 @@ export default function TimesheetWorkspacePage() {
             ))}
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={boardWarning.open}
+        onClose={() => setBoardWarning({ open: false, title: '', message: '' })}
+        title={boardWarning.title || 'Peringatan Status'}
+        size="sm"
+        footer={
+          <Button onClick={() => setBoardWarning({ open: false, title: '', message: '' })}>
+            Mengerti
+          </Button>
+        }
+      >
+        <p style={{ margin: 0, lineHeight: 1.6 }}>{boardWarning.message}</p>
       </Modal>
     </div>
   )

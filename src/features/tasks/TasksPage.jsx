@@ -542,14 +542,6 @@ export default function TasksPage() {
           </Select>
 
           <Input
-            label="Estimasi Durasi (menit)"
-            type="number"
-            min={0}
-            value={form.estimated_minutes}
-            onChange={(e) => setForm((f) => ({ ...f, estimated_minutes: e.target.value }))}
-          />
-
-          <Input
             label="Tanggal Mulai"
             type="date"
             value={form.start_date}
