@@ -74,10 +74,15 @@ export default function AppLayout() {
     fromLabel: 'Kembali',
   }
 
+  const MORE_ROUTES = ['/templates', '/master', '/users', '/units', '/roles', '/workspaces', '/settings']
+  const isMoreRouteActive = MORE_ROUTES.some(
+    (p) => location.pathname === p || location.pathname.startsWith(p + '/'),
+  )
+
   const [spacesOpen, setSpacesOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(false)
   const [mobileSpacesOpen, setMobileSpacesOpen] = useState(false)
-  const [moreOpen, setMoreOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(() => isMoreRouteActive)
   const moreButtonRef = useRef(null)
   const moreMenuRef = useRef(null)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -179,23 +184,15 @@ export default function AppLayout() {
   }, [accountOpen])
 
   useEffect(() => {
-    if (!moreOpen && !notifOpen) return undefined
+    if (!notifOpen) return undefined
     const handlePointerDown = (event) => {
-      if (
-        moreOpen &&
-        moreMenuRef.current &&
-        !moreMenuRef.current.contains(event.target) &&
-        !moreButtonRef.current?.contains(event.target)
-      ) {
-        setMoreOpen(false)
-      }
-      if (notifOpen && notifRef.current && !notifRef.current.contains(event.target)) {
+      if (notifRef.current && !notifRef.current.contains(event.target)) {
         setNotifOpen(false)
       }
     }
     document.addEventListener('mousedown', handlePointerDown)
     return () => document.removeEventListener('mousedown', handlePointerDown)
-  }, [moreOpen, notifOpen])
+  }, [notifOpen])
 
   const visibleUnits = useMemo(() => {
     if (roleName === ROLES.ADMIN) return units
@@ -470,11 +467,7 @@ export default function AppLayout() {
                 type="button"
                 className={[
                   styles.railItem,
-                  moreOpen || ['/templates', '/master', '/users', '/units', '/roles', '/workspaces', '/settings'].some(
-                    (p) => location.pathname === p || location.pathname.startsWith(p + '/'),
-                  )
-                    ? styles.railItemActive
-                    : '',
+                  moreOpen && !isMoreRouteActive ? styles.railItemActive : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}

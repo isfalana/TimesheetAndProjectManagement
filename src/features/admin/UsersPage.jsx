@@ -25,7 +25,6 @@ const EMPTY_FORM = {
   id_role: '',
   password: '',
   is_active: true,
-  set_as_unit_head: false,
 }
 
 export default function UsersPage() {
@@ -44,7 +43,7 @@ export default function UsersPage() {
     search: '',
     unit_id: '',
     role: '',
-    include_deleted: false,
+    include_deleted: true,
     page: 1,
   })
 
@@ -112,7 +111,6 @@ export default function UsersPage() {
       id_role: u.id_role || '',
       password: '',
       is_active: !u.deleted_at,
-      set_as_unit_head: u.unit?.nik_karyawan === u.id_nik,
     })
     setModalOpen(true)
   }
@@ -134,7 +132,6 @@ export default function UsersPage() {
           id_unit: form.id_unit,
           id_role: form.id_role,
           is_active: Boolean(form.is_active),
-          set_as_unit_head: Boolean(form.set_as_unit_head),
         })
         toast.success('Akun pengguna berhasil diperbarui')
       } else {
@@ -150,7 +147,6 @@ export default function UsersPage() {
           id_unit: form.id_unit,
           id_role: form.id_role,
           password: form.password,
-          set_as_unit_head: Boolean(form.set_as_unit_head),
         })
         toast.success('Pengguna baru berhasil ditambahkan')
       }
@@ -207,7 +203,7 @@ export default function UsersPage() {
       header: 'Status',
       render: (r) =>
         r.deleted_at ? (
-          <Badge tone="error" soft>Nonaktif</Badge>
+          <Badge tone="warning" soft>Nonaktif</Badge>
         ) : (
           <Badge tone="success" soft>Aktif</Badge>
         ),
@@ -408,16 +404,6 @@ export default function UsersPage() {
               required
             />
           )}
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input
-              type="checkbox"
-              checked={form.set_as_unit_head}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, set_as_unit_head: e.target.checked }))
-              }
-            />
-            <span>Tetapkan sebagai Kepala Unit</span>
-          </label>
           {editing && (
             <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <input
