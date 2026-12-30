@@ -1,14 +1,14 @@
-export const WORKLOG_DESCRIPTION_MIN_CHARS = 100
+export const WORKLOG_DESCRIPTION_MIN_CHARS = 50
 
 /**
- * Validasi uraian pekerjaan harian: wajib minimal 100 karakter (>= 100 karakter).
+ * Validasi uraian pekerjaan harian: wajib minimal 50 karakter.
  */
 export function validateWorklogDescription(rawText = '') {
   const length = String(rawText || '').trim().length
   const isValid = length >= WORKLOG_DESCRIPTION_MIN_CHARS
   const labelText = isValid
-    ? `Uraian harus berisi minimal 100 karakter (${length} karakter)`
-    : `Uraian harus berisi minimal 100 karakter (${length}/${WORKLOG_DESCRIPTION_MIN_CHARS} karakter)`
+    ? `Uraian harus berisi minimal 50 karakter (${length} karakter)`
+    : `Uraian harus berisi minimal 50 karakter (${length}/${WORKLOG_DESCRIPTION_MIN_CHARS} karakter)`
 
   return {
     length,

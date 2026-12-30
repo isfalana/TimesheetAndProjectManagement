@@ -507,7 +507,7 @@ export default function TaskDetailPage() {
     }
     const descCheck = validateWorklogDescription(worklogForm.description)
     if (!descCheck.isValid) {
-      toast.error(descCheck.error || 'Uraian pekerjaan harus berisi minimal 100 karakter')
+      toast.error(descCheck.error || 'Uraian pekerjaan harus berisi minimal 50 karakter')
       return
     }
 
@@ -926,7 +926,7 @@ export default function TaskDetailPage() {
                 <div className={pageStyles.fullSpan}>
                   <Textarea
                     label="Uraian Pekerjaan Hari Ini"
-                    placeholder="Jelaskan pekerjaan yang dilakukan hari ini secara rinci (minimal 100 karakter)..."
+                    placeholder="Jelaskan pekerjaan yang dilakukan hari ini secara rinci (minimal 50 karakter)..."
                     value={worklogForm.description}
                     error={worklogDescCheck.error}
                     hint={
