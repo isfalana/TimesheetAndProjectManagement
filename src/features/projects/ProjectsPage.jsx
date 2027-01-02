@@ -18,6 +18,7 @@ import {
   ConfirmDialog,
   Input,
   Modal,
+  MultiAssigneePicker,
   Pagination,
   Select,
   StatusBadge,
@@ -27,7 +28,6 @@ import pageStyles from '@/styles/page.module.css'
 import TemplateStepModal from './TemplateStepModal'
 import { PatternCards, PatternSegmented } from './ProjectPattern'
 import { isRoutinePattern, normalizePattern, patternMeta } from './patternMeta'
-import patternStyles from './ProjectPattern.module.css'
 
 const EMPTY_FORM = {
   unit_id: '',
@@ -82,7 +82,7 @@ export default function ProjectsPage() {
   // Kelola anggota project
   const [membersProject, setMembersProject] = useState(null)
   const [projectMembers, setProjectMembers] = useState([])
-  const [memberForm, setMemberForm] = useState({ user_id: '', membership_role: 'CONTRIBUTOR' })
+  const [memberForm, setMemberForm] = useState({ user_ids: [], membership_role: 'CONTRIBUTOR' })
   const [memberLoading, setMemberLoading] = useState(false)
   const [memberSaving, setMemberSaving] = useState(false)
   const [memberUsers, setMemberUsers] = useState([])
@@ -153,7 +153,7 @@ export default function ProjectsPage() {
 
   const openMembers = async (project) => {
     setMembersProject(project)
-    setMemberForm({ user_id: '', membership_role: 'CONTRIBUTOR' })
+    setMemberForm({ user_ids: [], membership_role: 'CONTRIBUTOR' })
     setMemberLoading(true)
     try {
       const [members, usersRes] = await Promise.all([
@@ -183,15 +183,22 @@ export default function ProjectsPage() {
 
   const handleAddMember = async (e) => {
     e.preventDefault()
-    if (!membersProject || !memberForm.user_id) return
+    if (!membersProject || !memberForm.user_ids.length) return
     setMemberSaving(true)
     try {
-      await projectService.addMember(membersProject.id, {
-        user_id: memberForm.user_id,
-        membership_role: memberForm.membership_role,
-      })
-      toast.success('Anggota project berhasil ditambahkan')
-      setMemberForm({ user_id: '', membership_role: 'CONTRIBUTOR' })
+      const results = await Promise.allSettled(
+        memberForm.user_ids.map((userId) =>
+          projectService.addMember(membersProject.id, {
+            user_id: userId,
+            membership_role: memberForm.membership_role,
+          }),
+        ),
+      )
+      const ok = results.filter((r) => r.status === 'fulfilled').length
+      const fail = results.length - ok
+      if (ok) toast.success(`${ok} anggota project berhasil ditambahkan`)
+      if (fail) toast.error(`${fail} anggota gagal ditambahkan`)
+      setMemberForm((f) => ({ ...f, user_ids: [] }))
       refreshMembers()
     } catch (err) {
       toast.error(err.userMessage || 'Gagal menambah anggota project')
@@ -532,46 +539,23 @@ export default function ProjectsPage() {
         }
       >
         <form id="project-form" onSubmit={handleSubmit} className={pageStyles.formGrid}>
-          {!editing && (
-            <div className={pageStyles.fullSpan}>
-              <span
-                style={{
-                  display: 'block',
-                  marginBottom: 8,
-                  fontSize: 'var(--font-size-xs)',
-                  fontWeight: 'var(--font-weight-semibold)',
-                  color: 'var(--color-text-secondary)',
-                }}
-              >
-                Pekerjaan ini jenisnya apa? *
-              </span>
-              <PatternCards
-                value={form.project_type}
-                onChange={(v) => setForm((f) => ({ ...f, project_type: v }))}
-              />
-            </div>
-          )}
-          {editing && (
-            <div className={pageStyles.fullSpan}>
-              <span
-                style={{
-                  display: 'block',
-                  marginBottom: 6,
-                  fontSize: 'var(--font-size-xs)',
-                  fontWeight: 'var(--font-weight-semibold)',
-                  color: 'var(--color-text-secondary)',
-                }}
-              >
-                Jenis Pekerjaan
-              </span>
-              <Badge tone={isRoutinePattern(form.project_type) ? 'info' : 'primary'} soft>
-                {patternMeta(form.project_type).name}
-              </Badge>
-              <p className={patternStyles.patternHint} style={{ marginTop: 6 }}>
-                Jenis pekerjaan tidak dapat diubah setelah proyek dibuat.
-              </p>
-            </div>
-          )}
+          <div className={pageStyles.fullSpan}>
+            <span
+              style={{
+                display: 'block',
+                marginBottom: 8,
+                fontSize: 'var(--font-size-xs)',
+                fontWeight: 'var(--font-weight-semibold)',
+                color: 'var(--color-text-secondary)',
+              }}
+            >
+              Pekerjaan ini jenisnya apa? *
+            </span>
+            <PatternCards
+              value={form.project_type}
+              onChange={(v) => setForm((f) => ({ ...f, project_type: v }))}
+            />
+          </div>
           {!editing && roleName === ROLES.ADMIN && (
             <Select
               label="Unit Kerja"
@@ -690,22 +674,17 @@ export default function ProjectsPage() {
           </p>
 
           <form onSubmit={handleAddMember} className={pageStyles.formGrid}>
-            <Select
-              label="Staff"
-              value={memberForm.user_id}
-              onChange={(e) => setMemberForm((f) => ({ ...f, user_id: e.target.value }))}
-              required
-            >
-              <option value="">Pilih Staff</option>
-              {memberUsers
-                .filter((m) => (m.role?.nama_role || m.role) === ROLES.STAFF)
-                .filter((m) => !projectMembers.some((pm) => pm.user_id === m.id_nik))
-                .map((m) => (
-                  <option key={m.id_nik} value={m.id_nik}>
-                    {m.nama_karyawan} ({m.id_nik})
-                  </option>
-                ))}
-            </Select>
+            <div className={pageStyles.fullSpan}>
+              <MultiAssigneePicker
+                label="Pilih Staff"
+                members={memberUsers
+                  .filter((m) => (m.role?.nama_role || m.role) === ROLES.STAFF)
+                  .filter((m) => !projectMembers.some((pm) => pm.user_id === m.id_nik))}
+                value={memberForm.user_ids}
+                onChange={(ids) => setMemberForm((f) => ({ ...f, user_ids: ids }))}
+                emptyMessage="Tidak ada staff aktif di unit proyek ini yang bisa ditambahkan."
+              />
+            </div>
             <Select
               label="Role Anggota"
               value={memberForm.membership_role}
@@ -715,8 +694,8 @@ export default function ProjectsPage() {
               <option value="VIEWER">Viewer</option>
             </Select>
             <div className={pageStyles.fullSpan}>
-              <Button type="submit" loading={memberSaving} disabled={!memberForm.user_id}>
-                Tambah Anggota
+              <Button type="submit" loading={memberSaving} disabled={!memberForm.user_ids.length}>
+                Tambah Anggota Terpilih
               </Button>
             </div>
           </form>
