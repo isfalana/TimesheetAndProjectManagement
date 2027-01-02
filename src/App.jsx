@@ -10,7 +10,6 @@ import TimesheetWorkspacePage from '@/features/timesheet/TimesheetWorkspacePage'
 import SpacesPage from '@/features/spaces/SpacesPage'
 import DashboardPage from '@/features/dashboard/DashboardPage'
 import ProjectsPage from '@/features/projects/ProjectsPage'
-import TasksPage from '@/features/tasks/TasksPage'
 import TaskDetailPage from '@/features/tasks/TaskDetailPage'
 import ApprovalsPage from '@/features/approvals/ApprovalsPage'
 import TemplatesPage from '@/features/templates/TemplatesPage'
@@ -43,7 +42,7 @@ export default function App() {
                   <Route path="/projects" element={<ProjectsPage />} />
                   <Route path="/projects/:projectId" element={<SpacesPage />} />
                   <Route path="/dashboard" element={<DashboardPage />} />
-                  <Route path="/tasks" element={<TasksPage />} />
+                  <Route path="/tasks" element={<Navigate to="/timesheet" replace />} />
                   <Route path="/tasks/:id" element={<TaskDetailPage />} />
                   <Route path="/templates" element={<TemplatesPage />} />
                   <Route path="/reports" element={<ReportsPage />} />

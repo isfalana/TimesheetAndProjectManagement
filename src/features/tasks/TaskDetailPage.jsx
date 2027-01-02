@@ -65,6 +65,72 @@ const EMPTY_EDIT_FORM = {
   assignee_id: '',
 }
 
+const MAX_ATTACHMENT_MB = 2
+const MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_MB * 1024 * 1024
+
+async function compressImageForUpload(file, maxBytes = MAX_ATTACHMENT_BYTES) {
+  if (!file?.type?.startsWith('image/')) return file
+  if (file.size <= maxBytes) return file
+
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar'))
+    reader.readAsDataURL(file)
+  })
+
+  const img = await new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('Gagal memproses gambar'))
+    image.src = dataUrl
+  })
+
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return file
+
+  let { width, height } = img
+  const maxDim = 1920
+  if (width > maxDim || height > maxDim) {
+    const scale = Math.min(maxDim / width, maxDim / height)
+    width = Math.round(width * scale)
+    height = Math.round(height * scale)
+  }
+
+  let quality = 0.82
+  for (let i = 0; i < 7; i += 1) {
+    canvas.width = width
+    canvas.height = height
+    ctx.clearRect(0, 0, width, height)
+    ctx.drawImage(img, 0, 0, width, height)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+    if (!blob) break
+    if (blob.size <= maxBytes) {
+      const name = file.name.replace(/\.[^.]+$/, '') + '.jpg'
+      return new File([blob], name, { type: 'image/jpeg', lastModified: Date.now() })
+    }
+    if (quality > 0.52) {
+      quality -= 0.1
+    } else {
+      width = Math.max(640, Math.round(width * 0.85))
+      height = Math.max(640, Math.round(height * 0.85))
+      quality = 0.72
+    }
+  }
+
+  canvas.width = width
+  canvas.height = height
+  ctx.clearRect(0, 0, width, height)
+  ctx.drawImage(img, 0, 0, width, height)
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.5))
+  if (blob && blob.size <= maxBytes) {
+    const name = file.name.replace(/\.[^.]+$/, '') + '.jpg'
+    return new File([blob], name, { type: 'image/jpeg', lastModified: Date.now() })
+  }
+  return blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg', lastModified: Date.now() }) : file
+}
+
 export default function TaskDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -72,10 +138,9 @@ export default function TaskDetailPage() {
   const { user, roleName } = useAuth()
   const { reloadTree } = useOutletContext() || {}
   const toast = useToast()
-  const backTo = location.state?.from || '/tasks'
-  const backLabel =
-    location.state?.fromLabel ||
-    (backTo.startsWith('/tasks') ? 'Kembali ke Daftar Tugas' : 'Kembali')
+  const backToRaw = location.state?.from
+  const backTo = backToRaw && !backToRaw.startsWith('/tasks') ? backToRaw : '/timesheet'
+  const backLabel = location.state?.fromLabel || 'Kembali'
 
   const [task, setTask] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -285,7 +350,11 @@ export default function TaskDetailPage() {
   const availableTransitions = (ALLOWED_TASK_TRANSITIONS[task?.status] || []).filter(
     (nextStatus) => {
       if (roleName === ROLES.STAFF) {
-        return ![TASK_STATUS.APPROVED, TASK_STATUS.REVISION].includes(nextStatus)
+        const blocked = [TASK_STATUS.APPROVED, TASK_STATUS.REVISION]
+        if (isRoutineTask) {
+          blocked.push(TASK_STATUS.SUBMITTED, TASK_STATUS.DRAFT)
+        }
+        return !blocked.includes(nextStatus)
       }
       return true
     },
@@ -546,20 +615,24 @@ export default function TaskDetailPage() {
   }
 
   const handleUploadFile = async (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Ukuran lampiran maksimal 5 MB')
-      e.target.value = ''
-      return
-    }
+    const selected = e.target.files?.[0]
+    if (!selected) return
     setUploading(true)
     try {
+      const file = await compressImageForUpload(selected, MAX_ATTACHMENT_BYTES)
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        toast.error(`Ukuran lampiran maksimal ${MAX_ATTACHMENT_MB} MB. Untuk non-gambar, gunakan file yang lebih kecil.`)
+        return
+      }
       await taskService.uploadAttachment(task.id, file)
-      toast.success('Lampiran bukti berhasil diunggah')
+      toast.success(
+        selected !== file
+          ? `Lampiran berhasil diunggah (gambar dikompres otomatis ke ${(file.size / 1024 / 1024).toFixed(2)} MB).`
+          : 'Lampiran bukti berhasil diunggah'
+      )
       loadTask()
     } catch (err) {
-      toast.error(err.userMessage)
+      toast.error(err.userMessage || err.message || 'Gagal mengunggah lampiran')
     } finally {
       setUploading(false)
       e.target.value = ''
@@ -627,7 +700,7 @@ export default function TaskDetailPage() {
       // tanpa perlu reload halaman.
       reloadTree?.()
       toast.success('Tugas berhasil dihapus')
-      navigate('/tasks', { replace: true })
+      navigate(backTo, { replace: true })
     } catch (err) {
       toast.error(err.userMessage)
     } finally {
@@ -953,24 +1026,26 @@ export default function TaskDetailPage() {
                     }
                   />
                 </div>
-                <div className={pageStyles.fullSpan}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: (!hasSubtasks || hasIncompleteSubtasks) ? 0.6 : 1 }}>
-                    <input
-                      type="checkbox"
-                      checked={worklogForm.mark_submitted}
-                      disabled={!hasSubtasks || hasIncompleteSubtasks}
-                      onChange={(e) =>
-                        setWorklogForm((f) => ({ ...f, mark_submitted: e.target.checked }))
-                      }
-                    />
-                    <span>Sekaligus kirim tugas untuk direview</span>
-                  </label>
-                  {(!hasSubtasks || hasIncompleteSubtasks) && (
-                    <p className={pageStyles.muted} style={{ marginTop: 6, fontSize: 'var(--font-size-xs)' }}>
-                      {submitBlockedReason}
-                    </p>
-                  )}
-                </div>
+                {!(roleName === ROLES.STAFF && isRoutineTask) && (
+                  <div className={pageStyles.fullSpan}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: (!hasSubtasks || hasIncompleteSubtasks) ? 0.6 : 1 }}>
+                      <input
+                        type="checkbox"
+                        checked={worklogForm.mark_submitted}
+                        disabled={!hasSubtasks || hasIncompleteSubtasks}
+                        onChange={(e) =>
+                          setWorklogForm((f) => ({ ...f, mark_submitted: e.target.checked }))
+                        }
+                      />
+                      <span>Sekaligus kirim tugas untuk direview</span>
+                    </label>
+                    {(!hasSubtasks || hasIncompleteSubtasks) && (
+                      <p className={pageStyles.muted} style={{ marginTop: 6, fontSize: 'var(--font-size-xs)' }}>
+                        {submitBlockedReason}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className={pageStyles.fullSpan}>
                   <Button type="submit" loading={savingWorklog}>
                     <Send size={15} /> Simpan Worklog
@@ -1103,7 +1178,7 @@ export default function TaskDetailPage() {
             title="Lampiran Tugas"
             subtitle={
               canUploadEvidence
-                ? 'Bukti tugas secara keseluruhan (maks. 5 MB per berkas)'
+                ? `Bukti tugas (maks. ${MAX_ATTACHMENT_MB} MB per berkas, gambar dikompres otomatis)`
                 : 'Bukti tugas secara keseluruhan · Hanya penanggung jawab tugas yang dapat mengunggah bukti'
             }
             actions={

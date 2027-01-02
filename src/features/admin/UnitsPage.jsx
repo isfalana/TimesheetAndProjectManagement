@@ -212,14 +212,17 @@ export default function UnitsPage() {
 
   const headUserOptions = useMemo(() => {
     const current = form.nik_karyawan
+    const targetUnitId = editing?.id_unit || null
     return users.filter((u) => {
       if (u.id_nik === current) return true // keep current selection visible
+      if (!targetUnitId) return false // saat tambah unit: simpan unit dulu, lalu tetapkan kepala unit saat edit
+      if (u.id_unit !== targetUnitId) return false
       if (u.deleted_at) return false
       if (u.role?.nama_role === ROLES.ADMIN) return false
       if (assignedHeadIds.has(u.id_nik)) return false
       return true
     })
-  }, [users, assignedHeadIds, form.nik_karyawan])
+  }, [users, assignedHeadIds, form.nik_karyawan, editing?.id_unit])
 
   const loadUnits = useCallback(async () => {
     setLoading(true)
@@ -450,13 +453,19 @@ export default function UnitsPage() {
             hint="Wajib. Huruf/angka, 2-10 karakter. Dipakai untuk kode project (mis. PRJ-IT-1). Ubah nama unit tidak mengubah prefix."
             required
           />
-          <HeadUnitPicker
-            label="Kepala Unit"
-            value={form.nik_karyawan}
-            options={headUserOptions}
-            onChange={(nik) => setForm((f) => ({ ...f, nik_karyawan: nik }))}
-            hint="Hanya menampilkan pengguna yang dapat ditetapkan (bukan Admin dan belum menjadi Kepala Unit di unit lain)."
-          />
+          {editing ? (
+            <HeadUnitPicker
+              label="Kepala Unit"
+              value={form.nik_karyawan}
+              options={headUserOptions}
+              onChange={(nik) => setForm((f) => ({ ...f, nik_karyawan: nik }))}
+              hint="Hanya menampilkan pengguna aktif dari unit ini (bukan Admin dan belum menjadi Kepala Unit di unit lain)."
+            />
+          ) : (
+            <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>
+              Kepala Unit ditetapkan setelah unit disimpan dan pengguna unit dibuat (lewat tombol Ubah).
+            </div>
+          )}
           {editing && (
             <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <input
